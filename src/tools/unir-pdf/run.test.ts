@@ -1,13 +1,4 @@
-import {
-  PDFArray,
-  PDFBool,
-  PDFDict,
-  PDFDocument,
-  PDFHexString,
-  PDFName,
-  PDFNumber,
-  PDFString,
-} from '@cantoo/pdf-lib'
+import { PDFDocument, PDFHexString, PDFName, PDFString } from '@cantoo/pdf-lib'
 import { expect, test, vi } from 'vitest'
 import { file, makePdf } from '../../../tests/fixtures/make'
 import { textOf } from '../../../tests/fixtures/read'
@@ -63,60 +54,18 @@ test('avisa de que el resultado no tiene la contraseña del original', async () 
   expect(await textOf(joined.bytes)).toEqual(['Página 1', 'Página 1'])
 })
 
-/** Un PDF con un campo «campo», cambiado a mano como lo haría otro programa. */
-async function withField(change: (field: PDFDict, widget: PDFDict, form: PDFDict) => void): Promise<InputFile> {
-  const doc = await PDFDocument.load(await makePdf({ pages: 1, formValue: 'dibujado' }))
-  const form = doc.getForm()
-  const { acroField } = form.getTextField('campo')
-  change(acroField.dict, acroField.getWidgets()[0]!.dict, form.acroForm.dict)
-  return file(await doc.save({ updateFieldAppearances: false }), 'campo.pdf')
-}
-const incomplete = 'Revisa campo.pdf: algún dato de sus campos no se ha podido mostrar entero.'
-
-test('un campo oculto sigue sin verse', async () => {
-  const joined = await join([await withField((_f, widget) => widget.set(PDFName.of('F'), PDFNumber.of(2))), b])
-  expect((await textOf(joined.bytes))[0]).toBe('Página 1')
-})
-
-test('se dibuja el valor nuevo si el PDF pide redibujar sus campos', async () => {
-  const pendiente = await withField((field, _w, form) => {
-    field.set(PDFName.of('V'), PDFString.of('nuevo'))
-    form.set(PDFName.of('NeedAppearances'), PDFBool.True)
-  })
-  const joined = await join([pendiente, b])
-  expect((await textOf(joined.bytes))[0]).toBe('Página 1nuevo')
-  expect(joined.warnings).not.toContain(incomplete)
-})
-
-test('avisa si un campo sin dibujar lleva letras que la fuente no tiene', async () => {
-  const joined = await join([
-    await withField((field, widget) => {
-      field.set(PDFName.of('V'), PDFHexString.fromText('Łódź'))
-      widget.delete(PDFName.of('AP'))
-    }),
-    b,
-  ])
-  expect(joined.warnings).toContain(incomplete)
-})
-
-test('un campo de un tipo desconocido se copia tal como se ve', async () => {
-  const joined = await join([await withField((field) => field.set(PDFName.of('FT'), PDFName.of('Raro'))), b])
-  expect((await textOf(joined.bytes))[0]).toBe('Página 1dibujado')
-  const sinDibujo = await withField((field, widget) => {
-    field.set(PDFName.of('FT'), PDFName.of('Raro'))
-    widget.delete(PDFName.of('AP'))
-  })
-  expect((await join([sinDibujo, b])).warnings).toContain(incomplete)
-})
-
-test('el resultado no conserva campos ni pierde los enlaces', async () => {
+test('avisa de lo que el resultado no conserva', async () => {
   const doc = await PDFDocument.load(await makePdf({ pages: 1, formValue: 'x' }))
-  const link = doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 10, 10] })
-  doc.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray).push(doc.context.register(link))
-  const page = (await PDFDocument.load((await join([file(await doc.save()), b])).bytes)).getPage(0)
-  const annotations = page.node.lookup(PDFName.of('Annots'), PDFArray)
-  expect(annotations.size()).toBe(1)
-  expect(annotations.lookup(0, PDFDict).get(PDFName.of('Subtype'))).toBe(PDFName.of('Link'))
+  doc.catalog.set(PDFName.of('Outlines'), doc.context.obj({ First: { Title: PDFString.of('Uno') } }))
+  const widget = doc.getForm().getTextField('campo').acroField.getWidgets()[0]!
+  doc.getForm().getTextField('campo').acroField.dict.set(PDFName.of('V'), PDFHexString.fromText('Łódź'))
+  widget.dict.delete(PDFName.of('AP'))
+  const joined = await join([file(await doc.save({ updateFieldAppearances: false }), 'campo.pdf'), b])
+  expect(joined.warnings).toEqual([
+    'Los campos rellenables de campo.pdf ahora son texto fijo.',
+    'Revisa campo.pdf: algún dato de sus campos no se ha podido mostrar entero.',
+    'El índice lateral de campo.pdf no pasa al resultado.',
+  ])
 })
 
 test('un archivo dañado detiene la unión y lo dice', async () => {

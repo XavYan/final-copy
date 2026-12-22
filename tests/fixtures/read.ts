@@ -12,3 +12,29 @@ export async function textOf(bytes: Uint8Array): Promise<string[]> {
   await task.destroy()
   return texts
 }
+
+/** Dibuja una página con PDF.js y devuelve sus píxeles RGBA. */
+export async function pixelsOf(bytes: Uint8Array, pageNumber = 1) {
+  const task = getDocument({ data: bytes.slice(), verbosity: 0 })
+  const doc = await task.promise
+  const page = await doc.getPage(pageNumber)
+  const viewport = page.getViewport({ scale: 1 })
+  const { canvas, context } = (doc.canvasFactory as any).create(viewport.width, viewport.height)
+  await page.render({ canvas, canvasContext: context, viewport }).promise
+  const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height) as ImageData
+  await task.destroy()
+  return { data, width, height }
+}
+
+/** Parte de los píxeles, de 0 a 1, que cambian a simple vista entre dos dibujos. */
+export function difference(a: ImageDataLike, b: ImageDataLike): number {
+  if (a.width !== b.width || a.height !== b.height) return 1
+  let changed = 0
+  for (let i = 0; i < a.data.length; i += 4) {
+    const max = Math.max(...[0, 1, 2].map((c) => Math.abs(a.data[i + c]! - b.data[i + c]!)))
+    if (max > 48) changed++
+  }
+  return changed / (a.width * a.height)
+}
+
+type ImageDataLike = Pick<ImageData, 'data' | 'width' | 'height'>
