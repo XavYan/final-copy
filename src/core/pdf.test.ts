@@ -1,3 +1,4 @@
+import { deflateSync } from 'node:zlib'
 import { decodePDFRawStream, type PDFArray, PDFDocument, PDFName, PDFRawStream } from '@cantoo/pdf-lib'
 import { expect, test } from 'vitest'
 import { file, makePdf } from '../../tests/fixtures/make'
@@ -109,6 +110,24 @@ test('rechaza un PDF con el contenido de una página estropeado', async () => {
   for (let at = 0; at < length; at += 5) {
     for (const value of [0, 32]) {
       const roto = pdf.slice().fill(value, start + at, start + Math.min(at + 33, length))
+      await expect(openPdf(file(roto))).rejects.toMatchObject({ code: 'danado' })
+    }
+  }
+})
+
+test('rechaza también el contenido estropeado cuando lleva dos compresiones', async () => {
+  const doc = await PDFDocument.create()
+  const page = doc.addPage([300, 400])
+  const text = Array.from({ length: 20 }, (_, i) => `BT /F1 12 Tf 20 ${380 - i * 18} Td (Línea ${i}) Tj ET`).join('\n')
+  const data = toBytes([...deflateSync(text)].map((byte) => byte.toString(16).padStart(2, '0')).join('') + '>')
+  const dict = doc.context.obj({ Filter: ['ASCIIHexDecode', 'FlateDecode'], Length: data.length })
+  page.node.set(PDFName.of('Contents'), doc.context.register(PDFRawStream.of(dict, data)))
+  const pdf = await doc.save({ useObjectStreams: false })
+  expect((await openPdf(file(pdf))).getPageCount()).toBe(1)
+  const start = toText(pdf).indexOf('stream\n') + 7
+  for (let at = 0; at + 34 < data.length; at += 7) {
+    for (const value of [32, 48]) {
+      const roto = pdf.slice().fill(value, start + at, start + at + 33)
       await expect(openPdf(file(roto))).rejects.toMatchObject({ code: 'danado' })
     }
   }

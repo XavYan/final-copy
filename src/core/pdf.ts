@@ -118,21 +118,39 @@ function checkContents(page: PDFPageLeaf): void {
 }
 
 function isReadable(stream: PDFRawStream): boolean {
-  let text: Uint8Array
+  const list = (key: string) => {
+    const value = stream.dict.lookup(PDFName.of(key))
+    return value instanceof PDFArray ? value.asArray().map((_, i) => value.lookup(i)) : [value]
+  }
+  const params = list('DecodeParms')
+  let data = stream.contents
   try {
-    text = decodePDFRawStream(stream).decode()
+    for (const [i, filter] of list('Filter').entries()) {
+      if (!filter) continue
+      const step = PDFDict.withContext(stream.dict.context)
+      step.set(PDFName.of('Filter'), filter)
+      if (params[i]) step.set(PDFName.of('DecodeParms'), params[i])
+      const decoded = decodePDFRawStream(PDFRawStream.of(step, data)).decode()
+      if (filter === PDFName.of('FlateDecode') && !endsWithChecksum(data, decoded)) return false
+      data = decoded
+    }
+    return true
   } catch (error) {
+    if (isMemoryError(error)) throw error
     // Una compresión que pdf-lib no conoce se copia tal cual, no es un daño.
     return error instanceof UnsupportedEncodingError
   }
-  const filter = stream.dict.lookup(PDFName.of('Filter'))
-  const last = filter instanceof PDFArray && filter.size() === 1 ? filter.lookup(0) : filter
-  if (last !== PDFName.of('FlateDecode')) return true
-  // pdf-lib no comprueba la suma de control que cierra los datos, y si están
-  // estropeados devuelve lo que puede. Detrás de ella puede haber algún byte suelto.
-  const sum = adler32(text)
-  const end = stream.contents.subarray(-16)
-  return end.some((_, i) => i + 4 <= end.length && new DataView(end.buffer, end.byteOffset + i).getUint32(0) === sum)
+}
+
+/**
+ * pdf-lib no comprueba la suma de control que cierra los datos comprimidos, y si
+ * están estropeados devuelve lo que puede. Detrás de ella puede haber algún byte suelto.
+ */
+function endsWithChecksum(compressed: Uint8Array, decoded: Uint8Array): boolean {
+  const sum = adler32(decoded)
+  const end = compressed.slice(-16)
+  const view = new DataView(end.buffer)
+  return end.some((_, i) => i + 4 <= end.length && view.getUint32(i) === sum)
 }
 
 function adler32(bytes: Uint8Array): number {
