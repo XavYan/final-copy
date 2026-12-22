@@ -21,6 +21,7 @@ test('numera los nombres repetidos', () => {
   expect(names('foto.jpg', 'foto.jpg')).toEqual(['foto.jpg', 'foto (2).jpg'])
   expect(names('foto.jpg', 'foto.jpg', 'foto.jpg')).toEqual(['foto.jpg', 'foto (2).jpg', 'foto (3).jpg'])
   expect(names('Foto.jpg', 'foto.JPG')).toEqual(['Foto.jpg', 'foto (2).JPG'])
+  expect(names('año.jpg'.normalize('NFC'), 'año.jpg'.normalize('NFD'))[1]).toMatch(/ \(2\)\.jpg$/)
   expect(names('a', 'a', 'a (2)')).toEqual(['a', 'a (2)', 'a (2) (2)'])
   expect(names('.pdf', '.pdf')).toEqual(['.pdf', '.pdf (2)'])
 })

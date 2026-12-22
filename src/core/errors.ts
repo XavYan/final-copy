@@ -27,3 +27,11 @@ export class AppError extends Error {
 export function isMemoryError(error: unknown): boolean {
   return error instanceof Error && /allocat|out of memory/i.test(error.message)
 }
+
+/** Convierte cualquier fallo de una herramienta en uno de los que sabe explicar la web. */
+export function toAppError(error: unknown): AppError {
+  if (error instanceof AppError) return error
+  // Pedir más memoria de la posible da un RangeError. Una recursión sin fin también, y no es lo mismo.
+  const tooBig = error instanceof RangeError && !/call stack|recursion/i.test(error.message)
+  return new AppError(tooBig || isMemoryError(error) ? 'memoria' : 'inesperado', { cause: error })
+}

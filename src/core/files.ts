@@ -9,11 +9,12 @@ export function baseName(name: string): string {
 /** Numera los nombres repetidos. Windows y macOS no distinguen mayúsculas, así que aquí tampoco. */
 export function uniqueNames(files: OutputFile[]): OutputFile[] {
   const used = new Set<string>()
+  const key = (name: string) => name.normalize('NFC').toLowerCase()
   return files.map((file) => {
     const [, stem, extension] = /^(.+?)(\.[^.]+)?$/s.exec(file.name) ?? [, file.name, '']
     let name = file.name
-    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${stem} (${n})${extension ?? ''}`
-    used.add(name.toLowerCase())
+    for (let n = 2; used.has(key(name)); n++) name = `${stem} (${n})${extension ?? ''}`
+    used.add(key(name))
     return { ...file, name }
   })
 }
