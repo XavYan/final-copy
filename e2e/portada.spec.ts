@@ -34,7 +34,7 @@ test('a 390 px nada se sale de la pantalla y los controles miden 44 px', async (
       const visible = [...document.querySelectorAll('h1, h2, p, a, button, label')].filter((el) => el.getClientRects().length)
       const outside = visible.filter((el) => {
         const box = el.getBoundingClientRect()
-        return box.left < 0 || box.right > innerWidth
+        return box.left < 0 || box.right > innerWidth || el.scrollWidth > el.clientWidth + 1
       })
       const small = visible.filter((el) => el.matches('a, button, label') && el.getBoundingClientRect().height < 44)
       const scrolls = document.documentElement.scrollWidth > document.documentElement.clientWidth

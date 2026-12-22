@@ -1,0 +1,24 @@
+const messages = {
+  'no-valido': 'Este archivo no es del tipo que necesita la herramienta. Elige otro.',
+  contrasena: 'La contraseña no es correcta. Vuelve a escribirla.',
+  danado: 'No se puede leer este PDF porque está dañado. Prueba con otra copia.',
+  memoria: 'No hay memoria suficiente. Prueba con menos páginas o desde un ordenador.',
+  cancelado: 'Has cancelado la operación. Tus archivos siguen aquí.',
+  inesperado: 'Algo ha fallado y no se ha creado ningún archivo. Vuelve a intentarlo.',
+}
+
+export type ErrorCode = keyof typeof messages
+
+export function messageFor(code: ErrorCode): string {
+  return messages[code]
+}
+
+export class AppError extends Error {
+  readonly code: ErrorCode
+
+  constructor(code: ErrorCode, options?: ErrorOptions) {
+    super(messageFor(code), options)
+    this.name = 'AppError'
+    this.code = code
+  }
+}

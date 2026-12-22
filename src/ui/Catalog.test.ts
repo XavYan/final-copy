@@ -25,5 +25,7 @@ test('sin texto devuelve todo y sin coincidencias, nada', () => {
 test('«pdf» sirve para todas y el plural de imagen se entiende', () => {
   expect(ids('pdf')).toHaveLength(tools.length)
   expect(ids('eliminar pdf')).toEqual(['eliminar-paginas'])
+  expect(ids('unir pdfs')).toEqual(['unir-pdf'])
+  expect(ids('fotos')).toEqual(['jpg-a-pdf', 'pdf-a-jpg'])
   expect(ids('imágenes')).toEqual(['jpg-a-pdf', 'pdf-a-jpg'])
 })
