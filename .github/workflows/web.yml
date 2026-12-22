@@ -2,7 +2,6 @@ name: Web
 
 on:
   push:
-  pull_request:
 
 permissions:
   contents: read
@@ -27,12 +26,12 @@ jobs:
           name: playwright-report
           path: playwright-report
       - uses: actions/upload-pages-artifact@v5
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main'
         with:
           path: dist
 
   publicar:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/main'
     needs: pruebas
     runs-on: ubuntu-latest
     permissions:

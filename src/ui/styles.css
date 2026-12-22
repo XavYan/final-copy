@@ -217,6 +217,13 @@ a {
   padding: 0 var(--gutter);
 }
 
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+}
+
 .pending {
   display: grid;
   gap: 12px;

@@ -14,7 +14,7 @@ export function App() {
   if (!tool) return <Catalog tools={toolInfos} />
   return (
     <main class="pending">
-      <a href="#/">Volver a las herramientas</a>
+      <a class="back" href="#/">Volver a las herramientas</a>
       <h1>{tool.name}</h1>
       <p>Esta herramienta aún no está disponible.</p>
     </main>

@@ -39,14 +39,14 @@ export const toolInfos = [
     name: 'JPG a PDF',
     group: 'Convertir',
     icon: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',
-    keywords: ['imagen', 'foto', 'png', 'jpeg', 'convertir'],
+    keywords: ['imagen', 'imágenes', 'foto', 'png', 'jpeg', 'convertir'],
   },
   {
     id: 'pdf-a-jpg',
     name: 'PDF a JPG',
     group: 'Convertir',
     icon: `${sheet}M8 18l3-4 2 2 1.500-2 1.500 4`,
-    keywords: ['imagen', 'foto', 'jpeg', 'extraer', 'convertir'],
+    keywords: ['imagen', 'imágenes', 'foto', 'jpeg', 'extraer', 'convertir'],
   },
   {
     id: 'rotar-pdf',

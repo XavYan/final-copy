@@ -21,3 +21,9 @@ test('sin texto devuelve todo y sin coincidencias, nada', () => {
   expect(ids('  ')).toHaveLength(tools.length)
   expect(ids('zzz')).toEqual([])
 })
+
+test('«pdf» sirve para todas y el plural de imagen se entiende', () => {
+  expect(ids('pdf')).toHaveLength(tools.length)
+  expect(ids('eliminar pdf')).toEqual(['eliminar-paginas'])
+  expect(ids('imágenes')).toEqual(['jpg-a-pdf', 'pdf-a-jpg'])
+})

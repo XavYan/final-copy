@@ -25,8 +25,21 @@ test('una dirección desconocida vuelve a la portada', async ({ page }) => {
   await expect(page).toHaveURL(/#\/$/)
 })
 
-test('no hay desplazamiento horizontal a 390 px', async ({ page }) => {
+test('a 390 px nada se sale de la pantalla y los controles miden 44 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
-  expect(fits).toBe(true)
+  for (const path of ['./#/', './#/unir-pdf']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const problems = await page.evaluate(() => {
+      const visible = [...document.querySelectorAll('h1, h2, p, a, button, label')].filter((el) => el.getClientRects().length)
+      const outside = visible.filter((el) => {
+        const box = el.getBoundingClientRect()
+        return box.left < 0 || box.right > innerWidth
+      })
+      const small = visible.filter((el) => el.matches('a, button, label') && el.getBoundingClientRect().height < 44)
+      const scrolls = document.documentElement.scrollWidth > document.documentElement.clientWidth
+      return { outside: outside.map((e) => e.outerHTML), small: small.map((e) => e.outerHTML), scrolls }
+    })
+    expect(problems).toEqual({ outside: [], small: [], scrolls: false })
+  }
 })
