@@ -1,4 +1,5 @@
 import {
+  decodePDFRawStream,
   EncryptedPDFError,
   ParseSpeeds,
   PDFArray,
@@ -11,8 +12,9 @@ import {
   PDFPageTree,
   PDFRawStream,
   PDFRef,
+  UnsupportedEncodingError,
 } from '@cantoo/pdf-lib'
-import { AppError } from './errors'
+import { AppError, isMemoryError } from './errors'
 import type { InputFile } from './types'
 
 /** Abre un PDF. Si solo tiene restricciones de uso, se abre sin pedir nada. */
@@ -22,14 +24,11 @@ export async function openPdf(file: InputFile): Promise<PDFDocument> {
     const doc = await load(file)
     removeOldXref(doc)
     checkPages(doc)
-    if (!latin1(file.bytes.subarray(-1024)).includes('%%EOF')) checkReferences(doc)
+    checkEnding(doc, file.bytes)
     return doc
   } catch (error) {
     if (error instanceof AppError) throw error
-    if (error instanceof RangeError && /allocation/i.test(error.message)) {
-      throw new AppError('memoria', { cause: error })
-    }
-    throw new AppError('danado', { cause: error })
+    throw new AppError(isMemoryError(error) ? 'memoria' : 'danado', { cause: error })
   }
 }
 
@@ -92,30 +91,66 @@ function isOldXref(object: PDFObject): boolean {
   return /\/Type\s*\/XRef\b/.test(latin1(bytes.subarray(0, 1024)))
 }
 
-/** pdf-lib se salta sin avisar las páginas que no encuentra. Aquí se rechazan. */
+/** pdf-lib se salta sin avisar las páginas y los textos que no puede leer. Aquí se rechazan. */
 function checkPages(doc: PDFDocument): void {
   const visit = (tree: PDFPageTree) => {
     const kids = tree.Kids()
     for (let i = 0; i < kids.size(); i++) {
       const kid = kids.lookup(i)
       if (kid instanceof PDFPageTree) visit(kid)
-      else if (!(kid instanceof PDFPageLeaf)) throw new AppError('danado')
+      else if (kid instanceof PDFPageLeaf) checkContents(kid)
+      else throw new AppError('danado')
     }
   }
   visit(doc.catalog.Pages())
   if (doc.getPageCount() === 0) throw new AppError('danado')
 }
 
-/** A un archivo cortado pueden faltarle textos o imágenes aunque estén todas sus páginas. */
+function checkContents(page: PDFPageLeaf): void {
+  const name = PDFName.of('Contents')
+  if (!page.has(name)) return
+  const contents = page.lookup(name)
+  const parts = contents instanceof PDFArray ? contents.asArray().map((_, i) => contents.lookup(i)) : [contents]
+  for (const part of parts) {
+    if (!(part instanceof PDFRawStream)) throw new AppError('danado')
+    try {
+      decodePDFRawStream(part).decode()
+    } catch (error) {
+      // Una compresión que pdf-lib no conoce se copia tal cual, no es un daño.
+      if (!(error instanceof UnsupportedEncodingError)) throw error
+    }
+  }
+}
+
+/** Detecta los archivos cortados, por ejemplo por una descarga a medias. */
+function checkEnding(doc: PDFDocument, bytes: Uint8Array): void {
+  const end = lastIndexOf(bytes, '%%EOF')
+  if (end < 0) return checkReferences(doc)
+  // Detrás de una marca de fin puede haber una ampliación del documento, pero ha de estar entera.
+  const tail = latin1(bytes.subarray(end + 5))
+  if (/^\s*\d/.test(tail) && !tail.includes('startxref')) throw new AppError('danado')
+}
+
+/** A un archivo cortado pueden faltarle letras o imágenes aunque estén todas sus páginas. */
 function checkReferences({ context }: PDFDocument): void {
   const check = (object: PDFObject | undefined): void => {
     if (object instanceof PDFRef) {
-      if (!context.lookup(object)) throw new AppError('danado')
+      const target = context.lookup(object)
+      if (!target || target instanceof PDFInvalidObject) throw new AppError('danado')
     } else if (object instanceof PDFArray) object.asArray().forEach(check)
     else if (object instanceof PDFDict) object.values().forEach(check)
     else if (object instanceof PDFRawStream) check(object.dict)
   }
   for (const [, object] of context.enumerateIndirectObjects()) check(object)
+}
+
+function lastIndexOf(bytes: Uint8Array, text: string): number {
+  const codes = [...text].map((char) => char.charCodeAt(0))
+  let at = bytes.lastIndexOf(codes[0]!)
+  while (at >= 0 && !codes.every((code, i) => bytes[at + i] === code)) {
+    at = at === 0 ? -1 : bytes.lastIndexOf(codes[0]!, at - 1)
+  }
+  return at
 }
 
 function latin1(bytes: Uint8Array): string {

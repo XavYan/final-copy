@@ -22,3 +22,8 @@ export class AppError extends Error {
     this.code = code
   }
 }
+
+/** Los navegadores avisan de la falta de memoria con errores normales y textos distintos. */
+export function isMemoryError(error: unknown): boolean {
+  return error instanceof Error && /allocat|out of memory/i.test(error.message)
+}

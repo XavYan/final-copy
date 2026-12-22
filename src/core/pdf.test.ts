@@ -1,7 +1,7 @@
-import { PDFDocument } from '@cantoo/pdf-lib'
+import { decodePDFRawStream, type PDFArray, PDFDocument, PDFName, PDFRawStream } from '@cantoo/pdf-lib'
 import { expect, test } from 'vitest'
 import { file, makePdf } from '../../tests/fixtures/make'
-import { messageFor } from './errors'
+import { isMemoryError, messageFor } from './errors'
 import { inspectPdf, openPdf, savePdf } from './pdf'
 
 test('cuenta las páginas de un PDF normal', async () => {
@@ -47,23 +47,91 @@ test('acepta un PDF con bytes sueltos antes de la cabecera', async () => {
   expect((await openPdf(file(bytes))).getPageCount()).toBe(1)
 })
 
-test('un PDF cortado nunca se abre con menos contenido del que tenía', async () => {
+/** Tres páginas con veinte líneas cada una, con cada objeto a la vista en el archivo. */
+async function plainPdf(): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
-  for (let n = 1; n <= 3; n++) doc.addPage([300, 400]).drawText(`Hoja ${n}`)
-  const pdf = await doc.save({ useObjectStreams: false })
+  for (let n = 1; n <= 3; n++) {
+    const page = doc.addPage([300, 400])
+    for (let i = 0; i < 20; i++) page.drawText(`Hoja ${n} línea ${i}`, { x: 20, y: 380 - i * 18, size: 12 })
+  }
+  return doc.save({ useObjectStreams: false })
+}
+
+const toText = (bytes: Uint8Array) => Buffer.from(bytes).toString('latin1')
+const toBytes = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0))
+
+/** Borra con espacios el objeto que coincide, sin mover el resto del archivo. */
+function erase(pdf: Uint8Array, object: RegExp): Uint8Array {
+  const text = toText(pdf)
+  expect(text).toMatch(object)
+  return toBytes(text.replace(object, (found) => ' '.repeat(found.length)))
+}
+
+function lines(doc: PDFDocument): number[] {
+  return doc.getPages().map((page) => {
+    const contents = page.node.lookup(PDFName.of('Contents')) as PDFArray
+    const code = contents.asArray().map((_, i) => decodePDFRawStream(contents.lookup(i, PDFRawStream)).decode())
+    return code.map(toText).join('').match(/Tj/g)?.length ?? 0
+  })
+}
+
+test('un PDF cortado nunca se abre con menos contenido del que tenía', async () => {
+  const pdf = await plainPdf()
   await expect(openPdf(file(pdf.slice(0, 200)))).rejects.toMatchObject({ code: 'danado' })
   let abiertos = 0
-  for (let length = 200; length < pdf.length; length += 25) {
+  for (let length = 200; length < pdf.length; length += 3) {
     const cortado = await openPdf(file(pdf.slice(0, length))).catch((error) => {
       expect(error).toMatchObject({ code: 'danado' })
       return null
     })
     if (!cortado) continue
     abiertos++
-    expect(cortado.getPages().filter((page) => page.node.Contents())).toHaveLength(3)
+    expect(lines(cortado)).toEqual([20, 20, 20])
   }
   // Si solo falta el índice del final, el documento sí se recupera.
   expect(abiertos).toBeGreaterThan(0)
+})
+
+test('rechaza un PDF entero al que le falta una página', async () => {
+  const roto = erase(await plainPdf(), /\d+ 0 obj\s*<<\s*\/Type \/Page\s[^]*?endobj/)
+  await expect(openPdf(file(roto))).rejects.toMatchObject({ code: 'danado' })
+})
+
+test('rechaza un PDF entero al que le falta el contenido de una página', async () => {
+  const roto = erase(await plainPdf(), /\d+ 0 obj\s*<<\s*\/Filter[^]*?endobj/)
+  await expect(openPdf(file(roto))).rejects.toMatchObject({ code: 'danado' })
+})
+
+test('rechaza un PDF con el contenido de una página estropeado', async () => {
+  const pdf = await plainPdf()
+  const start = toText(pdf).indexOf('stream') + 20
+  pdf.fill(0, start, start + 33)
+  await expect(openPdf(file(pdf))).rejects.toMatchObject({ code: 'danado' })
+})
+
+test('rechaza un PDF cortado al que le falta un tipo de letra', async () => {
+  const sinLetra = toText(erase(await plainPdf(), /\d+ 0 obj\s*<<\s*\/Type \/Font\s[^]*?endobj/))
+  // Con el final intacto se abre: la norma permite referencias vacías. Cortado, no.
+  expect((await openPdf(file(toBytes(sinLetra + ' '.repeat(2000))))).getPageCount()).toBe(3)
+  const cortado = toBytes(sinLetra.slice(0, sinLetra.lastIndexOf('xref\n0')))
+  await expect(openPdf(file(cortado))).rejects.toMatchObject({ code: 'danado' })
+})
+
+test('rechaza una ampliación del documento que se quedó a medias', async () => {
+  const pdf = await plainPdf()
+  const doc = await PDFDocument.load(pdf, { forIncrementalUpdate: true })
+  doc.addPage([300, 400]).drawText('Hoja 4')
+  const ampliado = await doc.save({ useObjectStreams: false })
+  expect((await openPdf(file(ampliado))).getPageCount()).toBe(4)
+  for (const extra of [10, 60, 200]) {
+    await expect(openPdf(file(ampliado.slice(0, pdf.length + extra)))).rejects.toMatchObject({ code: 'danado' })
+  }
+})
+
+test('reconoce los avisos de falta de memoria', () => {
+  expect(isMemoryError(new RangeError('Array buffer allocation failed'))).toBe(true)
+  expect(isMemoryError(new Error('Out of memory'))).toBe(true)
+  expect(isMemoryError(new RangeError('Maximum call stack size exceeded'))).toBe(false)
 })
 
 test('el error lleva un mensaje para la persona', async () => {

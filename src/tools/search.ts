@@ -9,6 +9,6 @@ export function searchTools<T extends ToolInfo>(query: string, tools: readonly T
   const words = plain(query).split(/\s+/).filter(Boolean)
   return tools.filter((tool) => {
     const text = plain(['pdf', tool.name, ...tool.keywords].join(' '))
-    return words.every((word) => text.includes(word.replace(/s$/, '')))
+    return words.every((word) => text.includes(word.replace(/(?<=.)s$/, '')))
   })
 }
