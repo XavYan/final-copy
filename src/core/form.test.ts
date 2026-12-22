@@ -1,5 +1,6 @@
 import {
   degrees,
+  PDFArray,
   PDFBool,
   PDFDocument,
   type PDFForm,
@@ -173,4 +174,15 @@ test('un campo sin tipo, o una lista de campos ilegible, conservan su dibujo', a
   expect(await textOf(sinTipo.after)).toEqual(['dibujado'])
   const sinLista = await textField(({ field }) => field.doc.catalog.set(name('AcroForm'), PDFNumber.of(3)))
   expect(await textOf(sinLista.after)).toEqual(['dibujado'])
+})
+
+test('un hijo que hereda el tipo se dibuja aunque la lista lo nombre antes que a su padre', async () => {
+  const { after } = await textField(({ field, form }) => {
+    const { dict } = field.acroField
+    const widget = dict.lookup(name('Kids'), PDFArray).get(0)
+    dict.set(name('V'), PDFString.of('nuevo'))
+    form.acroForm.dict.set(name('Fields'), field.doc.context.obj([widget, field.ref]))
+    askRedraw(form)
+  })
+  expect(await textOf(after)).toEqual(['nuevo'])
 })

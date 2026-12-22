@@ -102,7 +102,7 @@ function dropBrokenFields(doc: PDFDocument): void {
       const field = list.lookup(i)
       if (!(ref instanceof PDFRef) || !(field instanceof PDFDict) || visited.has(field)) return false
       visited.add(field)
-      const hasType = typed || field.lookup(name('FT')) instanceof PDFName
+      const hasType = typed || inheritsType(field)
       clean(field, 'Kids', hasType)
       return hasType || (arrayAt(field, 'Kids')?.size() ?? 0) > 0
     })
@@ -111,6 +111,16 @@ function dropBrokenFields(doc: PDFDocument): void {
   const form = dictAt(doc.catalog, 'AcroForm')
   if (form) clean(form, 'Fields', false)
   else doc.catalog.delete(name('AcroForm'))
+}
+
+/** El tipo puede estar en el campo o en cualquiera de sus padres, aunque el padre no figure en la lista. */
+function inheritsType(field: PDFDict): boolean {
+  let current: PDFDict | undefined = field
+  for (let depth = 0; current && depth < 32; depth++) {
+    if (current.lookup(name('FT')) instanceof PDFName) return true
+    current = dictAt(current, 'Parent')
+  }
+  return false
 }
 
 type TextField = PDFTextField | PDFDropdown | PDFOptionList

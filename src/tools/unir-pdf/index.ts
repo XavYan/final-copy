@@ -14,7 +14,8 @@ export const unirPdf: ToolDef<JoinOptions> = {
   runsIn: 'worker',
   actionLabel: 'Unir y descargar',
   defaults: (files) => ({ order: files.map((file) => file.id) }),
+  adapt: (_options, files) => ({ order: files.map((file) => file.id) }),
   validate: ({ order }) => (order.length < 2 ? 'Añade al menos dos PDF para unirlos.' : null),
   loadRun: async () => (await import('./run')).run,
-  loadOptions: async () => () => null,
+  loadOptions: async () => (await import('./Options')).Options,
 }

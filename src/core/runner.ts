@@ -1,15 +1,13 @@
 import { AppError, type ErrorCode, toAppError } from './errors'
 import type { InputFile, ToolDef, ToolResult } from './types'
 
-export interface WorkerRequest {
-  toolId: string
-  files: InputFile[]
-  options: unknown
-}
+export type WorkerRequest =
+  | { type: 'run'; toolId: string; files: InputFile[]; options: unknown }
+  | { type: 'inspect'; file: InputFile }
 
 export type WorkerReply =
   | { type: 'progress'; done: number; total: number }
-  | { type: 'done'; result: ToolResult }
+  | { type: 'done'; result: unknown }
   | { type: 'error'; code: ErrorCode }
 
 export interface RunEvents {
@@ -50,18 +48,34 @@ async function runInPage<O>(tool: ToolDef<O>, files: InputFile[], options: O, ct
   return run(files.map((file) => ({ ...file, bytes: file.bytes.slice() })), options, ctx)
 }
 
-async function runInWorker<O>(tool: ToolDef<O>, files: InputFile[], options: O, ctx: Context): Promise<ToolResult> {
+function runInWorker<O>(tool: ToolDef<O>, files: InputFile[], options: O, ctx: Context): Promise<ToolResult> {
+  return callWorker({ type: 'run', toolId: tool.id, files, options }, ctx)
+}
+
+/** Cuenta las páginas sin bloquear la pantalla. Si falla, siempre es con un AppError. */
+export async function inspectInWorker(
+  file: InputFile,
+  signal: AbortSignal,
+): Promise<{ pageCount: number; needsPassword: boolean }> {
+  try {
+    return await callWorker({ type: 'inspect', file }, { signal, progress() {} })
+  } catch (error) {
+    throw toAppError(error)
+  }
+}
+
+async function callWorker<T>(request: WorkerRequest, ctx: Context): Promise<T> {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-  return new Promise<ToolResult>((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     ctx.signal.addEventListener('abort', () => reject(new AppError('cancelado')))
     worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
       if (data.type === 'progress') ctx.progress(data.done, data.total)
-      else if (data.type === 'done') resolve(data.result)
+      else if (data.type === 'done') resolve(data.result as T)
       else reject(new AppError(data.code))
     }
     worker.onerror = (event) => reject(new AppError('inesperado', { cause: event }))
     worker.onmessageerror = () => reject(new AppError('inesperado'))
     // Sin lista de transferencia, el navegador envía una copia de los bytes.
-    worker.postMessage({ toolId: tool.id, files, options } satisfies WorkerRequest)
+    worker.postMessage(request)
   }).finally(() => worker.terminate())
 }

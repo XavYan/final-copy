@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { file } from '../../tests/fixtures/make'
+import { file, makePdf } from '../../tests/fixtures/make'
 import { AppError } from './errors'
-import { runTool, type WorkerRequest } from './runner'
+import { inspectInWorker, runTool, type WorkerRequest } from './runner'
 import type { Run, ToolDef } from './types'
 
 const { registry } = vi.hoisted(() => ({ registry: [] as ToolDef<any>[] }))
@@ -161,4 +161,12 @@ test('cancelar cuando ya ha terminado no cambia nada', async () => {
   await running.result
   running.cancel()
   expect((await running.result).files).toHaveLength(1)
+})
+
+test('cuenta las páginas en segundo plano', async () => {
+  const { signal } = new AbortController()
+  const pdf = file(await makePdf({ pages: 2 }))
+  expect(await inspectInWorker(pdf, signal)).toEqual({ pageCount: 2, needsPassword: false })
+  await expect(inspectInWorker({ ...pdf, bytes: Uint8Array.of(1) }, signal)).rejects.toMatchObject({ code: 'no-valido' })
+  expect(workers.every((worker) => worker.terminated)).toBe(true)
 })

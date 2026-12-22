@@ -1,11 +1,18 @@
 import { useState } from 'preact/hooks'
-import type { ToolInfo } from '../core/types'
+import type { OutputFile, ToolInfo } from '../core/types'
 import { toolHref } from '../router'
 import { groups } from '../tools/info'
 import { searchTools } from '../tools/search'
 import { Icon, icons } from './Icon'
 
-export function Catalog({ tools }: { tools: readonly ToolInfo[] }) {
+interface Props {
+  tools: readonly ToolInfo[]
+  /** Resultados de la herramienta anterior, con los que se quiere seguir. */
+  waiting: readonly OutputFile[]
+  onDiscard(): void
+}
+
+export function Catalog({ tools, waiting, onDiscard }: Props) {
   const [query, setQuery] = useState('')
   const found = searchTools(query, tools)
   const sections = groups
@@ -20,7 +27,16 @@ export function Catalog({ tools }: { tools: readonly ToolInfo[] }) {
             <span class="logo" aria-hidden="true">FC</span>
             Final Copy
           </p>
-          <h1>¿Qué quieres hacer con tu PDF?</h1>
+          <h1 tabIndex={-1}>
+            {waiting.length === 0
+              ? '¿Qué quieres hacer con tu PDF?'
+              : `¿Qué quieres hacer con ${waiting.length === 1 ? waiting[0]!.name : `estos ${waiting.length} archivos`}?`}
+          </h1>
+          {waiting.length > 0 && (
+            <button type="button" class="on-petrol" onClick={onDiscard}>
+              Empezar con otro archivo
+            </button>
+          )}
           <label class="search">
             <Icon path={icons.search} size={20} />
             <input
