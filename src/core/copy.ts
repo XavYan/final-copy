@@ -74,7 +74,8 @@ function detachPages(doc: PDFDocument): void {
       action.delete(name('SD'))
       const type = action.lookup(name('S'))
       if (type === name('GoTo')) setOrDelete(action, 'D', detach(action.lookup(name('D'))))
-      if (!safeActions.some((safe) => safe === type)) annotation.delete(name('A'))
+      const broken = type === name('GoTo') && !action.has(name('D'))
+      if (broken || !safeActions.some((safe) => safe === type)) annotation.delete(name('A'))
     }
   }
 }

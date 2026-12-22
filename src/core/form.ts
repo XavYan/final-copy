@@ -69,7 +69,14 @@ function drawPending(doc: PDFDocument): boolean {
   const font = form.getDefaultFont()
   const letters = new Set(font.getCharacterSet())
   let complete = true
-  for (const field of form.getFields()) {
+  let fields: PDFField[] = []
+  try {
+    fields = form.getFields()
+  } catch {
+    // Los campos siguen saliendo con el dibujo que traían.
+    complete = false
+  }
+  for (const field of fields) {
     try {
       const missing = field.needsAppearancesUpdate()
       if (!missing && !(redrawAll && isText(field))) continue
@@ -88,19 +95,22 @@ function drawPending(doc: PDFDocument): boolean {
 /** Hay programas que dejan en la lista campos borrados, y pdf-lib falla al encontrarlos. */
 function dropBrokenFields(doc: PDFDocument): void {
   const visited = new Set<PDFDict>()
-  const clean = (dict: PDFDict | undefined, key: string) => {
+  const clean = (dict: PDFDict | undefined, key: string, typed: boolean) => {
     const list = arrayAt(dict, key)
     if (!dict || !list) return
     const good = list.asArray().filter((ref, i) => {
       const field = list.lookup(i)
       if (!(ref instanceof PDFRef) || !(field instanceof PDFDict) || visited.has(field)) return false
       visited.add(field)
-      clean(field, 'Kids')
-      return true
+      const hasType = typed || field.lookup(name('FT')) instanceof PDFName
+      clean(field, 'Kids', hasType)
+      return hasType || (arrayAt(field, 'Kids')?.size() ?? 0) > 0
     })
     dict.set(name(key), doc.context.obj(good))
   }
-  clean(dictAt(doc.catalog, 'AcroForm'), 'Fields')
+  const form = dictAt(doc.catalog, 'AcroForm')
+  if (form) clean(form, 'Fields', false)
+  else doc.catalog.delete(name('AcroForm'))
 }
 
 type TextField = PDFTextField | PDFDropdown | PDFOptionList

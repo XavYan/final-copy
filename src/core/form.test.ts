@@ -6,6 +6,7 @@ import {
   PDFHexString,
   PDFName,
   PDFNumber,
+  type PDFObject,
   type PDFPage,
   PDFRef,
   PDFString,
@@ -142,7 +143,34 @@ test('un campo de un tipo desconocido se conserva tal como se ve, y si no se ve,
   expect(sinMedidas.incomplete).toBe(true)
 })
 
-test.each([PDFRef.of(999), PDFNumber.of(5), PDFString.of('x')])('una entrada rota en la lista de campos no estorba: %s', async (roto) => {
-  const { after } = await textField(({ form }) => form.acroForm.Fields()!.push(roto))
-  expect(await textOf(after)).toEqual(['dibujado'])
+type Broken = [string, (doc: PDFDocument) => PDFObject]
+const broken: Broken[] = [
+  ['referencia vacía', () => PDFRef.of(999)],
+  ['número', () => PDFNumber.of(5)],
+  ['texto', () => PDFString.of('x')],
+  ['diccionario suelto', (doc) => doc.context.obj({})],
+  ['campo vacío', (doc) => doc.context.register(doc.context.obj({}))],
+  ['campo sin tipo', (doc) => doc.context.register(doc.context.obj({ T: PDFString.of('x') }))],
+  ['página', (doc) => doc.getPage(0).ref],
+  ['grupo con un hijo sin tipo', (doc) => {
+    const kid = doc.context.register(doc.context.obj({ T: PDFString.of('hijo') }))
+    return doc.context.register(doc.context.obj({ T: PDFString.of('grupo'), Kids: [kid] }))
+  }],
+]
+
+test.each(broken)('una entrada rota en la lista de campos no estorba: %s', async (_name, make) => {
+  const { after, incomplete } = await textField(({ field, form }) => {
+    form.acroForm.Fields()!.push(make(field.doc))
+    field.acroField.dict.set(name('V'), PDFString.of('nuevo'))
+    askRedraw(form)
+  })
+  expect(await textOf(after)).toEqual(['nuevo'])
+  expect(incomplete).toBe(false)
+})
+
+test('un campo sin tipo, o una lista de campos ilegible, conservan su dibujo', async () => {
+  const sinTipo = await textField(({ field }) => field.acroField.dict.delete(name('FT')))
+  expect(await textOf(sinTipo.after)).toEqual(['dibujado'])
+  const sinLista = await textField(({ field }) => field.doc.catalog.set(name('AcroForm'), PDFNumber.of(3)))
+  expect(await textOf(sinLista.after)).toEqual(['dibujado'])
 })
