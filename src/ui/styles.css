@@ -674,7 +674,7 @@ dialog h2 {
 @media (max-width: 860px) {
   /* Al recorrer con el tabulador, nada queda debajo del botón fijo. */
   html {
-    scroll-padding-bottom: 140px;
+    scroll-padding-bottom: 200px;
   }
 
   .with-files {

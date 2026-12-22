@@ -122,7 +122,8 @@ async function neverEnds(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const send = Worker.prototype.postMessage
     Worker.prototype.postMessage = function (this: Worker, message: any, ...rest: any[]) {
-      if (message.type !== 'run') (send as any).call(this, message, ...rest)
+      if (message.type === 'run') Object.assign(globalThis, { stuckWorker: this })
+      else (send as any).call(this, message, ...rest)
     }
   })
   await page.reload()
@@ -140,6 +141,25 @@ test('cancelar conserva los archivos', async ({ page }) => {
   await expect(names(page)).toHaveText(['a.pdf', 'b.pdf'])
   await expect(join(page)).toBeEnabled()
   await expect(join(page)).toBeFocused()
+})
+
+test('el avance no quita el foco de donde esté', async ({ page }) => {
+  await neverEnds(page)
+  await choose(page, await pdf('a.pdf', 1), await pdf('b.pdf', 1))
+  await join(page).click()
+  await expect(page.getByRole('button', { name: 'Cancelar' })).toBeFocused()
+  const back = page.getByRole('link', { name: 'Volver a las herramientas' })
+  await back.focus()
+  for (const done of [0, 1]) {
+    await page.evaluate((n) => {
+      const data = { type: 'progress', done: n, total: 2 }
+      ;(globalThis as any).stuckWorker.dispatchEvent(new MessageEvent('message', { data }))
+    }, done)
+    await expect(page.getByText(`Paso ${done + 1} de 2`)).toBeVisible()
+    await expect(back).toBeFocused()
+  }
+  await expect(page.getByRole('button', { name: 'Cancelar' })).toBeEnabled()
+  await expect(back).toBeFocused()
 })
 
 test('un doble clic no cancela lo que acaba de empezar', async ({ page }) => {
@@ -189,6 +209,9 @@ test('se pueden soltar archivos en la pantalla de carga', async ({ page }) => {
 
 test('con el tabulador, ningún botón queda tapado por el botón fijo', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 })
+  // Con el aviso de peso, la barra es más alta.
+  await page.addInitScript(() => Object.assign(globalThis, { largeTotalForTests: 1000 }))
+  await page.reload()
   await choose(page, ...(await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map((n) => pdf(`${n}.pdf`, 1)))))
   await expect(names(page)).toHaveCount(8)
   await page.getByRole('button', { name: 'Bajar 1.pdf' }).focus()
