@@ -12,6 +12,23 @@ const extensions: Record<string, string> = {
 const toIncoming = (files: Iterable<File>): Incoming[] =>
   [...files].map((file) => ({ name: file.name, read: async () => new Uint8Array(await file.arrayBuffer()) }))
 
+const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false
+
+/**
+ * Impide que el navegador abra un archivo soltado donde no se espera, que
+ * cerraría la web. Se llama una vez, antes de dibujar nada.
+ */
+export function ignoreStrayDrops(): void {
+  addEventListener('dragover', (event) => {
+    if (!hasFiles(event)) return
+    event.preventDefault()
+    event.dataTransfer!.dropEffect = 'none'
+  })
+  addEventListener('drop', (event) => {
+    if (hasFiles(event)) event.preventDefault()
+  })
+}
+
 interface Props {
   accept: string[]
   multiple: boolean
@@ -28,10 +45,9 @@ export function FileDrop({ accept, multiple, loaded, disabled, inputRef, onFiles
 
   useEffect(() => {
     if (disabled) return
-    const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false
     const dragOver = (event: DragEvent) => {
       if (!hasFiles(event)) return
-      event.preventDefault()
+      event.dataTransfer!.dropEffect = 'copy'
       setOver(true)
     }
     const dragLeave = (event: DragEvent) => {
@@ -39,7 +55,6 @@ export function FileDrop({ accept, multiple, loaded, disabled, inputRef, onFiles
     }
     const drop = (event: DragEvent) => {
       if (!hasFiles(event)) return
-      event.preventDefault()
       setOver(false)
       onFiles(toIncoming(event.dataTransfer!.files))
     }

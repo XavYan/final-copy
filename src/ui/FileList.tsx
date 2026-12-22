@@ -45,6 +45,12 @@ export function FileList({ files, onReorder, onRemove }: Props) {
     moveTo(index, direction === 'up' ? index - 1 : index + 1)
   }
 
+  /** Con dos archivos del mismo nombre, dice también cuál es. */
+  const label = (file: InputFile, i: number) => {
+    const repeated = files.some((other) => other !== file && other.name === file.name)
+    return repeated ? `${file.name}, archivo ${i + 1}` : file.name
+  }
+
   return (
     <>
       <ul class="files" ref={list}>
@@ -57,14 +63,14 @@ export function FileList({ files, onReorder, onRemove }: Props) {
               <strong>{file.name}</strong>
               <span>{describe(file)}</span>
             </p>
-            <button type="button" class="icon-button" disabled={i === 0} aria-label={`Subir ${file.name}`} onClick={() => step(i, 'up')}>
+            <button type="button" class="icon-button" disabled={i === 0} aria-label={`Subir ${label(file, i)}`} onClick={() => step(i, 'up')}>
               <Icon path={icons.up} size={20} />
             </button>
             <button
               type="button"
               class="icon-button"
               disabled={i === files.length - 1}
-              aria-label={`Bajar ${file.name}`}
+              aria-label={`Bajar ${label(file, i)}`}
               onClick={() => step(i, 'down')}
             >
               <Icon path={icons.down} size={20} />
@@ -72,7 +78,7 @@ export function FileList({ files, onReorder, onRemove }: Props) {
             <button
               type="button"
               class="icon-button"
-              aria-label={`Quitar ${file.name}`}
+              aria-label={`Quitar ${label(file, i)}`}
               onClick={() => {
                 removed.current = i
                 setSaid(`${file.name} quitado`)

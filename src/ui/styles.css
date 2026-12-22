@@ -672,6 +672,11 @@ dialog h2 {
 }
 
 @media (max-width: 860px) {
+  /* Al recorrer con el tabulador, nada queda debajo del botón fijo. */
+  html {
+    scroll-padding-bottom: 140px;
+  }
+
   .with-files {
     grid-template: 'messages' auto 'opening' auto 'desk' auto 'side' 1fr 'action' auto / minmax(0, 1fr);
   }

@@ -9,8 +9,9 @@ import type { InputFile, OptionsProps, OutputFile, ToolDef, ToolResult } from '.
 import { FileDrop } from './FileDrop'
 import { Icon, icons } from './Icon'
 import { PasswordDialog } from './PasswordDialog'
-import { Progress } from './Progress'
+import { Progress, spokenProgress } from './Progress'
 import { ResultPanel } from './ResultPanel'
+import { SafeButton } from './SafeButton'
 
 /** Desde aquí se avisa de que puede ir lento. Las pruebas lo rebajan. */
 const largeTotal = () => (globalThis as { largeTotalForTests?: number }).largeTotalForTests ?? 100_000_000
@@ -36,11 +37,13 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
   const [Options, setOptionsView] = useState<ComponentType<OptionsProps<any>> | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
+  const action = useRef<HTMLButtonElement>(null)
   const running = useRef<RunningTool | null>(null)
   const url = useRef<string | null>(null)
   // Los archivos se abren de uno en uno, y mientras tanto la lista puede cambiar.
   const current = useRef<InputFile[]>([])
   const leaving = useRef(new AbortController())
+  const focusAction = useRef(false)
 
   const changeFiles = useCallback((next: InputFile[]) => {
     current.current = next
@@ -63,7 +66,14 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
       setOpening(incoming.length === 1 ? `Abriendo ${item.name}` : `Abriendo ${i + 1} de ${Math.min(incoming.length, room)}`)
       try {
         const ask = (fileName: string, wrong: boolean) =>
-          new Promise<string | null>((answer) => setRequest({ fileName, wrong, answer }))
+          new Promise<string | null>((resolve) => {
+            // Se cierra mientras se prueba, y si no era la buena se abre otra vez vacío.
+            const answer = (password: string | null) => {
+              setRequest(null)
+              resolve(password)
+            }
+            setRequest({ fileName, wrong, answer })
+          })
         const file = await openIncoming(item, tool.accept, ask, signal)
         if (signal.aborted) return
         if (file) changeFiles(single ? [file] : [...current.current, file])
@@ -71,7 +81,6 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
         if (signal.aborted) return
         problems.push(`${item.name}: ${toAppError(error).message}`)
       }
-      setRequest(null)
     }
     if (incoming.length > room) {
       problems.push(
@@ -82,12 +91,19 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
     }
     setOpening('')
     setMessages(problems)
+    // El botón o el diálogo que tenía el foco ya no está.
+    if (document.activeElement === document.body) title.current!.focus()
   }, [tool, changeFiles])
 
   useEffect(() => {
     title.current!.focus()
-    const taken = session.take(tool.accept)
-    if (taken.length > 0) void add(taken.map((file) => ({ name: file.name, read: async () => file.bytes })))
+    // Se retiran al terminar de abrirlos: si se sale antes, siguen esperando en la portada.
+    const brought = session.waiting().filter((file) => tool.accept.includes(file.mime))
+    if (brought.length > 0) {
+      void add(brought.map((file) => ({ name: file.name, read: async () => file.bytes }))).then(() => {
+        if (!leaving.current.signal.aborted) session.take(tool.accept)
+      })
+    }
     tool.loadOptions().then(
       (view) => setOptionsView(() => view),
       () => setMessages([messageFor('inesperado')]),
@@ -118,10 +134,16 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
       if (error.code === 'inesperado') console.error(cause)
       setPhase({ name: 'ajustes' })
       setMessages([error.message])
+      focusAction.current = true
     } finally {
       running.current = null
     }
   }
+
+  useEffect(() => {
+    if (focusAction.current) action.current?.focus()
+    focusAction.current = false
+  }, [phase])
 
   const loaded = files.length > 0
   const busy = opening !== '' || phase.name === 'proceso'
@@ -148,6 +170,17 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
         <p class="opening" role="status">
           {opening}
         </p>
+        <p class="hidden-text" role="status">
+          {phase.name === 'proceso' && spokenProgress(phase.done, phase.total)}
+        </p>
+        <FileDrop
+          accept={tool.accept}
+          multiple={tool.maxFiles > 1}
+          loaded={loaded}
+          disabled={busy || phase.name === 'resultado'}
+          inputRef={input}
+          onFiles={add}
+        />
         {phase.name === 'resultado' ? (
           <ResultPanel
             result={phase.result}
@@ -166,14 +199,6 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
           />
         ) : (
           <>
-            <FileDrop
-              accept={tool.accept}
-              multiple={tool.maxFiles > 1}
-              loaded={loaded}
-              disabled={busy}
-              inputRef={input}
-              onFiles={add}
-            />
             {loaded && Options && (
               // Durante el proceso se ve lo elegido, pero no se puede cambiar.
               <div class="workspace" inert={busy}>
@@ -201,15 +226,15 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
                   />
                 ) : (
                   <>
-                    <button
-                      type="button"
+                    <SafeButton
                       class="primary"
+                      buttonRef={action}
                       disabled={busy || problem !== null}
                       aria-describedby={problem ? 'motivo' : undefined}
                       onClick={run}
                     >
                       {tool.actionLabel}
-                    </button>
+                    </SafeButton>
                     {problem && (
                       <p id="motivo" class="reason">
                         {problem}
@@ -224,7 +249,6 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
       </main>
       {request && (
         <PasswordDialog
-          key={`${request.fileName}-${request.wrong}`}
           fileName={request.fileName}
           wrong={request.wrong}
           onAnswer={request.answer}

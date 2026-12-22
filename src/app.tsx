@@ -40,6 +40,7 @@ export function App() {
       onDiscard={() => {
         session.carry([])
         refresh((n) => n + 1)
+        document.querySelector('h1')?.focus()
       }}
     />
   )

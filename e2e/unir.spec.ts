@@ -89,6 +89,12 @@ test('pide la contraseña y permite corregirla', async ({ page }) => {
   await dialog.getByLabel('Contraseña').fill('mala')
   await dialog.getByRole('button', { name: 'Abrir', exact: true }).click()
   await expect(dialog.getByRole('alert')).toHaveText(wrongPassword)
+  // Un segundo fallo también se nota: el campo se vacía y sigue el mensaje.
+  await dialog.getByLabel('Contraseña').fill('otra')
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByLabel('Contraseña')).toHaveValue('')
+  await expect(dialog.getByRole('alert')).toHaveText(wrongPassword)
+  await expect(dialog.getByLabel('Contraseña')).toBeFocused()
   await dialog.getByLabel('Contraseña').fill('abc')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
@@ -111,28 +117,110 @@ test('rechaza lo que no es un PDF y conserva los demás', async ({ page }) => {
   await expect(names(page)).toHaveText(['a.pdf', 'b.pdf'])
 })
 
-test('cancelar conserva los archivos', async ({ page }) => {
+/** El trabajo nunca termina, para poder cancelarlo con calma. */
+async function neverEnds(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    // El trabajo nunca termina, para poder cancelarlo con calma.
     const send = Worker.prototype.postMessage
     Worker.prototype.postMessage = function (this: Worker, message: any, ...rest: any[]) {
       if (message.type !== 'run') (send as any).call(this, message, ...rest)
     }
   })
   await page.reload()
+}
+
+test('cancelar conserva los archivos', async ({ page }) => {
+  await neverEnds(page)
   await choose(page, await pdf('a.pdf', 1), await pdf('b.pdf', 1))
   await join(page).click()
   await expect(page.getByRole('progressbar')).toBeVisible()
-  await page.getByRole('button', { name: 'Cancelar' }).click()
+  const cancel = page.getByRole('button', { name: 'Cancelar' })
+  await expect(cancel).toBeFocused()
+  await cancel.click()
   await expect(page.getByRole('alert')).toHaveText('Has cancelado la operación. Tus archivos siguen aquí.')
   await expect(names(page)).toHaveText(['a.pdf', 'b.pdf'])
   await expect(join(page)).toBeEnabled()
+  await expect(join(page)).toBeFocused()
+})
+
+test('un doble clic no cancela lo que acaba de empezar', async ({ page }) => {
+  await neverEnds(page)
+  await choose(page, await pdf('a.pdf', 1), await pdf('b.pdf', 1))
+  await expect(join(page)).toBeEnabled()
+  const box = (await join(page).boundingBox())!
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2, { delay: 40 })
+  const cancel = page.getByRole('button', { name: 'Cancelar' })
+  await expect(cancel).toBeEnabled()
+  // Y un doble clic en «Cancelar» no vuelve a empezar.
+  const place = (await cancel.boundingBox())!
+  await page.mouse.dblclick(place.x + place.width / 2, place.y + place.height - 10, { delay: 40 })
+  await expect(join(page)).toBeEnabled()
+  await expect(page.getByRole('progressbar')).toHaveCount(0)
+})
+
+test('un archivo soltado a destiempo no saca de la web', async ({ page }) => {
+  const dropped = () =>
+    page.evaluate(() => {
+      const data = new DataTransfer()
+      data.items.add(new File(['x'], 'suelto.pdf', { type: 'application/pdf' }))
+      return ['dragover', 'drop'].map((type) => {
+        const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true })
+        document.body.dispatchEvent(event)
+        return event.defaultPrevented
+      })
+    })
+  await choose(page, await pdf('a.pdf', 1), await pdf('b.pdf', 1))
+  await runAndDownload(page, join(page))
+  expect(await dropped()).toEqual([true, true])
+  await expect(page.getByRole('heading', { name: 'Tu archivo está listo' })).toBeVisible()
+  await page.goto('./#/')
+  expect(await dropped()).toEqual([true, true])
+})
+
+test('se pueden soltar archivos en la pantalla de carga', async ({ page }) => {
+  const bytes = [...(await makePdf({ pages: 2 }))]
+  await expect(page.getByRole('button', { name: 'Elegir archivos PDF' })).toBeVisible()
+  await page.evaluate((list) => {
+    const data = new DataTransfer()
+    data.items.add(new File([Uint8Array.from(list)], 'soltado.pdf', { type: 'application/pdf' }))
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
+  }, bytes)
+  await expect(names(page)).toHaveText(['soltado.pdf'])
+})
+
+test('con el tabulador, ningún botón queda tapado por el botón fijo', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 })
+  await choose(page, ...(await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map((n) => pdf(`${n}.pdf`, 1)))))
+  await expect(names(page)).toHaveCount(8)
+  await page.getByRole('button', { name: 'Bajar 1.pdf' }).focus()
+  for (let i = 0; i < 20; i++) {
+    const hidden = await page.evaluate(() => {
+      const focused = document.activeElement!.getBoundingClientRect()
+      const bar = document.querySelector('.action')!
+      return !bar.contains(document.activeElement) && focused.bottom > bar.getBoundingClientRect().top
+    })
+    expect(hidden).toBe(false)
+    await page.keyboard.press('Tab')
+  }
 })
 
 test('sigue con otra herramienta sin volver a cargar el resultado', async ({ page }) => {
   await choose(page, await pdf('a.pdf', 1), await pdf('b.pdf', 1))
   await runAndDownload(page, join(page))
   await page.getByRole('button', { name: 'Seguir con otra herramienta' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('¿Qué quieres hacer con unido.pdf?')
+  // Salir antes de que se abra no lo pierde.
+  await page.evaluate(() => {
+    const proto = Worker.prototype as any
+    proto.original = proto.postMessage
+    proto.postMessage = () => {}
+  })
+  await page.getByRole('link', { name: 'Unir PDF' }).click()
+  await expect(page.getByText('Abriendo unido.pdf')).toBeVisible()
+  await page.getByRole('link', { name: 'Volver a las herramientas' }).click()
+  await page.evaluate(() => {
+    const proto = Worker.prototype as any
+    proto.postMessage = proto.original
+  })
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('¿Qué quieres hacer con unido.pdf?')
   await page.getByRole('link', { name: 'Unir PDF' }).click()
   await expect(names(page)).toHaveText(['unido.pdf'])
