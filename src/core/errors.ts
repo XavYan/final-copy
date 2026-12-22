@@ -31,7 +31,7 @@ export function isMemoryError(error: unknown): boolean {
 /** Convierte cualquier fallo de una herramienta en uno de los que sabe explicar la web. */
 export function toAppError(error: unknown): AppError {
   if (error instanceof AppError) return error
-  // Pedir más memoria de la posible da un RangeError. Una recursión sin fin también, y no es lo mismo.
-  const tooBig = error instanceof RangeError && !/call stack|recursion/i.test(error.message)
+  // Pedir una lista más grande de lo posible da un RangeError. Otros fallos también, y no son lo mismo.
+  const tooBig = error instanceof RangeError && /array.*(length|size)|too large/i.test(error.message)
   return new AppError(tooBig || isMemoryError(error) ? 'memoria' : 'inesperado', { cause: error })
 }

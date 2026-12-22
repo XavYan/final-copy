@@ -4,6 +4,15 @@ import type { WorkerReply, WorkerRequest } from './runner'
 
 const reply = (message: WorkerReply, transfer: Transferable[] = []) => self.postMessage(message, { transfer })
 
+function fail(error: unknown): void {
+  const { code } = toAppError(error)
+  if (code === 'inesperado') console.error(error)
+  reply({ type: 'error', code })
+}
+
+// Un fallo suelto dentro de una herramienta no debe dejar la pantalla esperando.
+self.onunhandledrejection = (event) => fail(event.reason)
+
 self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
   try {
     const tool = registry.find((t) => t.id === data.toolId)
@@ -17,8 +26,6 @@ self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
     const buffers = new Set(result.files.map((file) => file.bytes.buffer as ArrayBuffer))
     reply({ type: 'done', result }, [...buffers])
   } catch (error) {
-    const { code } = toAppError(error)
-    if (code === 'inesperado') console.error(error)
-    reply({ type: 'error', code })
+    fail(error)
   }
 }

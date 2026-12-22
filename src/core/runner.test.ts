@@ -12,6 +12,7 @@ type Handler = ((event: { data: unknown }) => void) | null
 /** El `self` que ve worker.ts. Sus respuestas van al último trabajo creado. */
 const scope = {
   onmessage: null as Handler,
+  onunhandledrejection: null as ((event: { reason: unknown }) => void) | null,
   postMessage(reply: unknown, options: StructuredSerializeOptions) {
     const worker = workers.at(-1)!
     const data = structuredClone(reply, options)
@@ -66,6 +67,7 @@ const ok: Run<unknown> = async ([input], _options, ctx) => {
   for (let i = 1; i <= 3; i++) ctx.progress(i, 3)
   return { files: [{ name: 'sale.pdf', mime: '', bytes: input!.bytes }], warnings: [] }
 }
+const echo: Run<unknown> = async (_files, options) => ({ files: [], warnings: [JSON.stringify(options)] })
 const never: Run<unknown> = () => new Promise(() => {})
 const fails = (error: unknown): Run<unknown> => async () => {
   throw error
@@ -82,6 +84,11 @@ for (const mode of ['page', 'worker'] as const) {
     files[0]!.bytes.fill(9)
     expect(f.bytes).toEqual(Uint8Array.of(1, 2, 3))
     if (mode === 'worker') expect(workers[0]!.terminated).toBe(true)
+  })
+
+  test(`${mode}: la herramienta recibe las opciones`, async () => {
+    const { result } = runTool(tool(mode, echo), [input()], { order: ['b', 'a'] }, { progress() {} })
+    expect((await result).warnings).toEqual(['{"order":["b","a"]}'])
   })
 
   test(`${mode}: cancelar corta el trabajo aunque la herramienta no responda`, async () => {
@@ -102,6 +109,7 @@ for (const mode of ['page', 'worker'] as const) {
     expect(await codeOf('ni siquiera es un Error')).toBe('inesperado')
     expect(await codeOf(new RangeError('Invalid typed array length: 99'))).toBe('memoria')
     expect(await codeOf(new RangeError('Maximum call stack size exceeded'))).toBe('inesperado')
+    expect(await codeOf(new RangeError('Offset is outside the bounds of the DataView'))).toBe('inesperado')
     expect(await codeOf(new AppError('danado'))).toBe('danado')
   })
 }
@@ -123,6 +131,29 @@ test('worker: si el proceso no arranca, avisa en lugar de quedarse esperando', a
   workers[0]!.onerror!()
   await expect(running.result).rejects.toMatchObject({ code: 'inesperado' })
   expect(workers[0]!.terminated).toBe(true)
+})
+
+test('worker: si ni siquiera se puede crear el proceso, también avisa', async () => {
+  vi.stubGlobal('Worker', class { constructor() { throw new Error('bloqueado') } })
+  const running = runTool(tool('worker', ok), [input()], {}, { progress() {} })
+  vi.stubGlobal('Worker', FakeWorker)
+  await expect(running.result).rejects.toMatchObject({ code: 'inesperado' })
+})
+
+test('worker: un fallo suelto dentro de la herramienta también llega', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const running = runTool(tool('worker', never), [input()], {}, { progress() {} })
+  scope.onunhandledrejection!({ reason: new Error('suelto') })
+  await expect(running.result).rejects.toMatchObject({ code: 'inesperado' })
+})
+
+test('page: si se cancela antes de cargarla, la herramienta no llega a empezar', async () => {
+  const run = vi.fn(never)
+  const running = runTool(tool('page', run), [input()], {}, { progress() {} })
+  running.cancel()
+  await expect(running.result).rejects.toMatchObject({ code: 'cancelado' })
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(run).not.toHaveBeenCalled()
 })
 
 test('cancelar cuando ya ha terminado no cambia nada', async () => {

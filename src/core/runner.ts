@@ -50,7 +50,7 @@ async function runInPage<O>(tool: ToolDef<O>, files: InputFile[], options: O, ct
   return run(files.map((file) => ({ ...file, bytes: file.bytes.slice() })), options, ctx)
 }
 
-function runInWorker<O>(tool: ToolDef<O>, files: InputFile[], options: O, ctx: Context): Promise<ToolResult> {
+async function runInWorker<O>(tool: ToolDef<O>, files: InputFile[], options: O, ctx: Context): Promise<ToolResult> {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   return new Promise<ToolResult>((resolve, reject) => {
     ctx.signal.addEventListener('abort', () => reject(new AppError('cancelado')))
@@ -59,7 +59,7 @@ function runInWorker<O>(tool: ToolDef<O>, files: InputFile[], options: O, ctx: C
       else if (data.type === 'done') resolve(data.result)
       else reject(new AppError(data.code))
     }
-    worker.onerror = () => reject(new AppError('inesperado'))
+    worker.onerror = (event) => reject(new AppError('inesperado', { cause: event }))
     worker.onmessageerror = () => reject(new AppError('inesperado'))
     // Sin lista de transferencia, el navegador envía una copia de los bytes.
     worker.postMessage({ toolId: tool.id, files, options } satisfies WorkerRequest)
