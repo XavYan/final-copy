@@ -1,0 +1,64 @@
+import type { ToolGroup, ToolInfo } from '../core/types'
+
+export const groups: ToolGroup[] = ['Ordenar', 'Optimizar', 'Convertir', 'Editar', 'Seguridad']
+
+const sheet = 'M6 3h8l4 4v14H6z'
+
+/** Herramientas de esta entrega, en el orden de la portada. */
+export const toolInfos = [
+  {
+    id: 'unir-pdf',
+    name: 'Unir PDF',
+    group: 'Ordenar',
+    icon: 'M3 4h8v10H3zM13 10h8v10h-8zM8 17v3h3',
+    keywords: ['juntar', 'combinar', 'fusionar', 'varios'],
+  },
+  {
+    id: 'dividir-pdf',
+    name: 'Dividir PDF',
+    group: 'Ordenar',
+    icon: 'M4 3h16v6H4zM4 15h16v6H4zM3 12h3M10 12h4M18 12h3',
+    keywords: ['separar', 'extraer', 'cortar', 'páginas', 'rangos', 'tamaño'],
+  },
+  {
+    id: 'eliminar-paginas',
+    name: 'Eliminar páginas',
+    group: 'Ordenar',
+    icon: `${sheet}M9.5 11.500l5 5M14.500 11.500l-5 5`,
+    keywords: ['borrar', 'quitar', 'hojas'],
+  },
+  {
+    id: 'ordenar-paginas',
+    name: 'Ordenar páginas',
+    group: 'Ordenar',
+    icon: 'M4 4h6v8H4zM14 12h6v8h-6zM14 7h5M17 5l2 2-2 2M10 17H5M7 15l-2 2 2 2',
+    keywords: ['mover', 'reorganizar', 'cambiar', 'hojas'],
+  },
+  {
+    id: 'jpg-a-pdf',
+    name: 'JPG a PDF',
+    group: 'Convertir',
+    icon: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',
+    keywords: ['imagen', 'foto', 'png', 'jpeg', 'convertir'],
+  },
+  {
+    id: 'pdf-a-jpg',
+    name: 'PDF a JPG',
+    group: 'Convertir',
+    icon: `${sheet}M8 18l3-4 2 2 1.500-2 1.500 4`,
+    keywords: ['imagen', 'foto', 'jpeg', 'extraer', 'convertir'],
+  },
+  {
+    id: 'rotar-pdf',
+    name: 'Rotar PDF',
+    group: 'Editar',
+    icon: 'M19 12a7 7 0 1 1-2-5M17 3v4h-4',
+    keywords: ['girar', 'voltear', 'orientación', 'horizontal', 'vertical'],
+  },
+] as const satisfies ToolInfo[]
+
+export type ToolId = (typeof toolInfos)[number]['id']
+
+export function infoOf(id: ToolId): ToolInfo {
+  return toolInfos.find((t) => t.id === id)!
+}
