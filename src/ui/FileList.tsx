@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { formatSize } from '../core/files'
 import type { InputFile } from '../core/types'
 import { Icon, icons } from './Icon'
@@ -24,8 +24,8 @@ export function FileList({ files, onReorder, onRemove }: Props) {
   }
   const drag = useReorder(moveTo)
 
-  // El foco sigue al archivo que se mueve, para poder pulsar varias veces seguidas.
-  useEffect(() => {
+  // El foco sigue al archivo que se mueve, y en el acto, para poder pulsar muy seguido.
+  useLayoutEffect(() => {
     const buttons = (id: string) => [...list.current!.querySelectorAll<HTMLButtonElement>(`[data-file="${id}"] button`)]
     if (moved.current) {
       const [up, down] = buttons(moved.current.id)
