@@ -104,9 +104,22 @@ test('rechaza un PDF entero al que le falta el contenido de una página', async 
 
 test('rechaza un PDF con el contenido de una página estropeado', async () => {
   const pdf = await plainPdf()
-  const start = toText(pdf).indexOf('stream') + 20
-  pdf.fill(0, start, start + 33)
-  await expect(openPdf(file(pdf))).rejects.toMatchObject({ code: 'danado' })
+  const start = toText(pdf).indexOf('stream\n') + 7
+  const length = toText(pdf).indexOf('\nendstream') - start
+  for (let at = 0; at < length; at += 5) {
+    for (const value of [0, 32]) {
+      const roto = pdf.slice().fill(value, start + at, start + Math.min(at + 33, length))
+      await expect(openPdf(file(roto))).rejects.toMatchObject({ code: 'danado' })
+    }
+  }
+})
+
+test('acepta una página con el contenido vacío aunque diga estar comprimido', async () => {
+  const doc = await PDFDocument.create()
+  const page = doc.addPage([300, 400])
+  const vacio = PDFRawStream.of(doc.context.obj({ Filter: 'FlateDecode', Length: 0 }), new Uint8Array())
+  page.node.set(PDFName.of('Contents'), doc.context.register(vacio))
+  expect((await openPdf(file(await doc.save()))).getPageCount()).toBe(1)
 })
 
 test('rechaza un PDF cortado al que le falta un tipo de letra', async () => {
@@ -115,6 +128,10 @@ test('rechaza un PDF cortado al que le falta un tipo de letra', async () => {
   expect((await openPdf(file(toBytes(sinLetra + ' '.repeat(2000))))).getPageCount()).toBe(3)
   const cortado = toBytes(sinLetra.slice(0, sinLetra.lastIndexOf('xref\n0')))
   await expect(openPdf(file(cortado))).rejects.toMatchObject({ code: 'danado' })
+  // La marca de fin de un PDF adjunto no hace pasar por entero el archivo cortado.
+  const conAdjunto = cortado.slice()
+  conAdjunto.set(toBytes('\n%%EOF\nendstream'), toText(cortado).search(/ {40}/) + 5)
+  await expect(openPdf(file(conAdjunto))).rejects.toMatchObject({ code: 'danado' })
 })
 
 test('rechaza una ampliación del documento que se quedó a medias', async () => {

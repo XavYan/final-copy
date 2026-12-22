@@ -113,13 +113,36 @@ function checkContents(page: PDFPageLeaf): void {
   const parts = contents instanceof PDFArray ? contents.asArray().map((_, i) => contents.lookup(i)) : [contents]
   for (const part of parts) {
     if (!(part instanceof PDFRawStream)) throw new AppError('danado')
-    try {
-      decodePDFRawStream(part).decode()
-    } catch (error) {
-      // Una compresión que pdf-lib no conoce se copia tal cual, no es un daño.
-      if (!(error instanceof UnsupportedEncodingError)) throw error
-    }
+    if (part.contents.length > 0 && !isReadable(part)) throw new AppError('danado')
   }
+}
+
+function isReadable(stream: PDFRawStream): boolean {
+  let text: Uint8Array
+  try {
+    text = decodePDFRawStream(stream).decode()
+  } catch (error) {
+    // Una compresión que pdf-lib no conoce se copia tal cual, no es un daño.
+    return error instanceof UnsupportedEncodingError
+  }
+  const filter = stream.dict.lookup(PDFName.of('Filter'))
+  const last = filter instanceof PDFArray && filter.size() === 1 ? filter.lookup(0) : filter
+  if (last !== PDFName.of('FlateDecode')) return true
+  // pdf-lib no comprueba la suma de control que cierra los datos, y si están
+  // estropeados devuelve lo que puede. Detrás de ella puede haber algún byte suelto.
+  const sum = adler32(text)
+  const end = stream.contents.subarray(-16)
+  return end.some((_, i) => i + 4 <= end.length && new DataView(end.buffer, end.byteOffset + i).getUint32(0) === sum)
+}
+
+function adler32(bytes: Uint8Array): number {
+  let a = 1
+  let b = 0
+  for (const byte of bytes) {
+    a = (a + byte) % 65521
+    b = (b + a) % 65521
+  }
+  return b * 65536 + a
 }
 
 /** Detecta los archivos cortados, por ejemplo por una descarga a medias. */
@@ -128,7 +151,10 @@ function checkEnding(doc: PDFDocument, bytes: Uint8Array): void {
   if (end < 0) return checkReferences(doc)
   // Detrás de una marca de fin puede haber una ampliación del documento, pero ha de estar entera.
   const tail = latin1(bytes.subarray(end + 5))
-  if (/^\s*\d/.test(tail) && !tail.includes('startxref')) throw new AppError('danado')
+  if (tail.includes('startxref')) return
+  if (/^\s*\d/.test(tail)) throw new AppError('danado')
+  // La última marca puede ser la de un PDF adjunto dentro de un archivo cortado.
+  if (/[^\s\0]/.test(tail)) checkReferences(doc)
 }
 
 /** A un archivo cortado pueden faltarle letras o imágenes aunque estén todas sus páginas. */
