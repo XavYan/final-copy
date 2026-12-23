@@ -1,23 +1,18 @@
-import { useState } from 'preact/hooks'
+import { useAnnouncer } from './useAnnouncer'
 
 /** Deshace todos los cambios. No se desactiva al pulsarlo, para no perder el foco. */
 export function ResetButton({ onReset }: { onReset(): void }) {
-  const [times, setTimes] = useState(0)
+  const [announcer, say] = useAnnouncer()
+  const reset = () => {
+    onReset()
+    say('Páginas restablecidas')
+  }
   return (
     <>
-      <button
-        type="button"
-        class="secondary"
-        onClick={() => {
-          onReset()
-          setTimes(times + 1)
-        }}
-      >
+      <button type="button" class="secondary" onClick={reset}>
         Restablecer
       </button>
-      <span class="hidden-text" role="status">
-        {times > 0 && <span key={times}>Páginas restablecidas</span>}
-      </span>
+      {announcer}
     </>
   )
 }

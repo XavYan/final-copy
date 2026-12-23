@@ -6,7 +6,12 @@ export function matches([width, height]: [number, number], filter: TurnFilter): 
   return filter === 'verticales' ? height > width : width > height
 }
 
-/** Suma un cuarto de vuelta a las páginas del filtro. `sizes` son las medidas tal como se ven en el original. */
+/** Las medidas de una página después de girarla. */
+export function turned([width, height]: [number, number], turn: number): [number, number] {
+  return turn % 180 === 0 ? [width, height] : [height, width]
+}
+
+/** Suma un cuarto de vuelta a las páginas del filtro. `sizes` son las medidas tal como se ven. */
 export function applyTurn(turns: number[], sizes: [number, number][], delta: 90 | -90, filter: TurnFilter): number[] {
   return turns.map((turn, i) => (matches(sizes[i]!, filter) ? (turn + delta + 360) % 360 : turn))
 }

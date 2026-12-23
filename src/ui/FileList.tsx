@@ -1,8 +1,8 @@
-import { useState } from 'preact/hooks'
-import { formatSize } from '../core/files'
+import { formatSize, nameAmong } from '../core/files'
 import type { InputFile } from '../core/types'
 import { Icon, icons } from './Icon'
 import { move, useArrange, useReorder } from './useReorder'
+import { useAnnouncer } from './useAnnouncer'
 
 interface Props {
   files: InputFile[]
@@ -11,18 +11,18 @@ interface Props {
 }
 
 export function FileList({ files, onReorder, onRemove }: Props) {
-  const [said, setSaid] = useState('')
+  const [announcer, say] = useAnnouncer()
+  const label = (file: InputFile) => nameAmong(files, file)
   const moveTo = (from: number, to: number) => {
     onReorder(move(files, from, to))
-    setSaid(`${files[from]!.name}, posición ${to + 1} de ${files.length}`)
+    say(`${label(files[from]!)}, posición ${to + 1} de ${files.length}`)
   }
   const drag = useReorder(moveTo)
   const { list, step, remove } = useArrange(files.map((file) => file.id), moveTo, (index) => {
-    setSaid(`${files[index]!.name} quitado`)
+    say(`${label(files[index]!)} quitado`)
     onRemove(files[index]!)
   })
 
-  const label = (file: InputFile) => nameAmong(files, file)
 
   return (
     <>
@@ -54,17 +54,9 @@ export function FileList({ files, onReorder, onRemove }: Props) {
           </li>
         ))}
       </ul>
-      <p class="hidden-text" role="status">
-        {said}
-      </p>
+      {announcer}
     </>
   )
-}
-
-/** El nombre de un archivo y, si hay otro que se llama igual, también cuál es. */
-export function nameAmong(files: InputFile[], file: InputFile): string {
-  const repeated = files.some((other) => other.id !== file.id && other.name === file.name)
-  return repeated ? `${file.name}, archivo ${files.findIndex(({ id }) => id === file.id) + 1}` : file.name
 }
 
 export function describe(file: InputFile): string {

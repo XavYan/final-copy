@@ -1,5 +1,5 @@
 import { downloadZip } from 'client-zip'
-import type { OutputFile } from './types'
+import type { InputFile, OutputFile } from './types'
 
 /** Quita la extensión, pero solo si es de un tipo de archivo que usa la web. */
 export function baseName(name: string): string {
@@ -17,6 +17,12 @@ export function uniqueNames(files: OutputFile[]): OutputFile[] {
     used.add(key(name))
     return { ...file, name }
   })
+}
+
+/** El nombre de un archivo y, si hay otro que se llama igual, también cuál es. */
+export function nameAmong(files: InputFile[], file: InputFile): string {
+  const repeated = files.some((other) => other.id !== file.id && other.name === file.name)
+  return repeated ? `${file.name}, archivo ${files.findIndex(({ id }) => id === file.id) + 1}` : file.name
 }
 
 const units = ['B', 'kB', 'MB', 'GB']

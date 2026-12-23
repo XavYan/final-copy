@@ -50,6 +50,19 @@ test('la miniatura gira y sigue dentro de su hueco', async ({ page }) => {
   expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width + 1)
 })
 
+test('el filtro cuenta los giros ya hechos, y pulsar dos veces gira las mismas', async ({ page }) => {
+  await open(page)
+  await button(page, 'Girar a la derecha la página 1').click()
+  await page.getByLabel('Solo las horizontales').check()
+  await button(page, 'Girar a la derecha').click()
+  await button(page, 'Girar a la derecha').click()
+  await expect(numbers(page)).toHaveText(['1270°', '2180°', '3'])
+  // Una página que se gira aparte entra en el filtro en cuanto se ve así.
+  await button(page, 'Girar a la derecha la página 3').click()
+  await button(page, 'Girar a la izquierda').click()
+  await expect(numbers(page)).toHaveText(['1180°', '290°', '3'])
+})
+
 test('filtra por cómo se ven las páginas y se restablece', async ({ page }) => {
   await open(page)
   await page.getByLabel('Solo las horizontales').check()
@@ -57,7 +70,7 @@ test('filtra por cómo se ven las páginas y se restablece', async ({ page }) =>
   await expect(numbers(page)).toHaveText(['1', '2270°', '3'])
   await page.getByLabel('Solo las verticales').check()
   await button(page, 'Girar a la derecha').click()
-  await expect(numbers(page)).toHaveText(['190°', '2270°', '390°'])
+  await expect(numbers(page)).toHaveText(['190°', '2', '390°'])
   await button(page, 'Restablecer').click()
   await expect(numbers(page)).toHaveText(['1', '2', '3'])
   await expect(rotate(page)).toBeDisabled()

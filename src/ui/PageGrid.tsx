@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { nameAmong } from '../core/files'
 import type { RenderDoc } from '../core/render'
 import type { InputFile } from '../core/types'
-import { nameAmong } from './FileList'
+import { useAnnouncer } from './useAnnouncer'
 import { Icon, icons } from './Icon'
 import { useArrange, useReorder } from './useReorder'
 
@@ -68,17 +69,17 @@ interface SortableProps {
 /** Páginas que se ordenan arrastrando o con los botones de cada una. */
 export function SortableGrid({ files, items, onMove, onRemove }: SortableProps) {
   const docs = useRenderDocs(items.map((item) => item.file))
-  const [said, setSaid] = useState('')
+  const [announcer, say] = useAnnouncer()
   const several = new Set(items.map((item) => item.file.id)).size > 1
   const label = ({ page, file }: SortableProps['items'][number]) => (several ? `${page} de ${nameAmong(files, file)}` : `${page}`)
   const moveTo = (from: number, to: number) => {
     onMove(from, to)
-    setSaid(`Página ${label(items[from]!)}, posición ${to + 1} de ${items.length}`)
+    say(`Página ${label(items[from]!)}, posición ${to + 1} de ${items.length}`)
   }
   const drag = useReorder(moveTo)
   const { list, step, remove } = useArrange(items.map((item) => item.key), moveTo, (index) => {
     onRemove(index)
-    setSaid(`Página ${label(items[index]!)} quitada`)
+    say(`Página ${label(items[index]!)} quitada`)
   })
 
   return (
@@ -112,9 +113,7 @@ export function SortableGrid({ files, items, onMove, onRemove }: SortableProps) 
           </li>
         ))}
       </ul>
-      <p class="hidden-text" role="status">
-        {said}
-      </p>
+      {announcer}
     </>
   )
 }
@@ -129,14 +128,15 @@ interface TurnProps {
 /** Páginas que se giran una a una. */
 export function TurnGrid({ fileName, items, onTurn }: TurnProps) {
   const docs = useRenderDocs(items.map((item) => item.file))
-  const [said, setSaid] = useState('')
+  const [announcer, say] = useAnnouncer()
   const turns = [
     [-90, 'izquierda', icons.turnLeft],
     [90, 'derecha', icons.turnRight],
   ] as const
+  const label = (page: number) => (fileName ? `${page} de ${fileName}` : `${page}`)
   const turn = (item: TurnProps['items'][number], index: number, delta: 90 | -90) => {
     onTurn(index, delta)
-    setSaid(`Página ${item.page}, girada ${(item.rotate + delta + 360) % 360} grados`)
+    say(`Página ${label(item.page)}, girada ${(item.rotate + delta + 360) % 360} grados`)
   }
 
   return (
@@ -155,7 +155,7 @@ export function TurnGrid({ fileName, items, onTurn }: TurnProps) {
                   key={side}
                   type="button"
                   class="icon-button"
-                  aria-label={`Girar a la ${side} la página ${item.page}${fileName ? ` de ${fileName}` : ''}`}
+                  aria-label={`Girar a la ${side} la página ${label(item.page)}`}
                   onClick={() => turn(item, i, delta)}
                 >
                   <Icon path={icon} size={20} />
@@ -165,9 +165,7 @@ export function TurnGrid({ fileName, items, onTurn }: TurnProps) {
           </li>
         ))}
       </ul>
-      <p class="hidden-text" role="status">
-        {said}
-      </p>
+      {announcer}
     </>
   )
 }

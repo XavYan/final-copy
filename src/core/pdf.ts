@@ -63,15 +63,23 @@ export function rotationOf(page: PDFPage): number {
 }
 
 function visibleSize(page: PDFPage): [number, number] {
-  let size: [number, number]
-  try {
-    const { width, height } = page.getCropBox()
-    size = [width, height]
-  } catch {
-    // Sin medidas válidas, los lectores usan el tamaño carta.
-    size = [612, 792]
-  }
+  const crop = sizeOf([() => page.getMediaBox(), () => page.getCropBox()])
+  // Sin medidas válidas, los lectores usan el tamaño carta.
+  const size = crop ?? sizeOf([() => page.getMediaBox()]) ?? [612, 792]
   return rotationOf(page) % 180 === 0 ? size : [size[1], size[0]]
+}
+
+/** Ancho y alto de la parte común de varios recuadros, si la hay. */
+function sizeOf(boxes: (() => { x: number; y: number; width: number; height: number })[]): [number, number] | undefined {
+  try {
+    const all = boxes.map((box) => box())
+    const side = (from: (box: (typeof all)[number]) => number, to: (box: (typeof all)[number]) => number) =>
+      Math.min(...all.map((box) => Math.max(from(box), to(box)))) - Math.max(...all.map((box) => Math.min(from(box), to(box))))
+    const size: [number, number] = [side((b) => b.x, (b) => b.x + b.width), side((b) => b.y, (b) => b.y + b.height)]
+    return size.every((length) => length > 0) ? size : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export function savePdf(doc: PDFDocument): Promise<Uint8Array> {

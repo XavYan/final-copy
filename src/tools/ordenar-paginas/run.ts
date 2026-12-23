@@ -1,6 +1,6 @@
 import { PDFDocument, type PDFRef } from '@cantoo/pdf-lib'
 import { appendFile } from '../../core/appendFile'
-import { baseName } from '../../core/files'
+import { baseName, nameAmong } from '../../core/files'
 import { name } from '../../core/objects'
 import { openPdf, savePdf } from '../../core/pdf'
 import { arrangePages } from '../../core/removePages'
@@ -32,7 +32,7 @@ async function mix(files: InputFile[], sequence: SortOptions['sequence'], ctx: R
   for (const [i, file] of files.entries()) {
     const own = sequence.filter(({ fileId }) => fileId === file.id)
     const before = doc.getPageCount()
-    warnings.push(...(await appendFile(doc, file, own.map(({ page }) => page - 1))))
+    warnings.push(...(await appendFile(doc, file, own.map(({ page }) => page - 1), nameAmong(files, file))))
     own.forEach((item, n) => {
       refs[position.get(item)!] = doc.getPage(before + n).ref
     })

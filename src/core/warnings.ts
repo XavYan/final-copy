@@ -1,12 +1,12 @@
 import { PDFDict, type PDFDocument } from '@cantoo/pdf-lib'
-import { arrayAt, dictAt, name } from './objects'
+import { arrayAt, dictAt, name as pdfName } from './objects'
 import type { InputFile } from './types'
 
 /** Lo que cualquier cambio en un PDF hace perder, para avisar de ello. */
-export function lossWarnings(file: InputFile, doc: PDFDocument): string[] {
+export function lossWarnings(file: InputFile, doc: PDFDocument, name = file.name): string[] {
   const warnings: string[] = []
-  if (file.password) warnings.push(`${file.name} tenía contraseña y el resultado no la tiene.`)
-  if (isSigned(doc)) warnings.push(`La firma digital de ${file.name} deja de ser válida.`)
+  if (file.password) warnings.push(`${name} tenía contraseña y el resultado no la tiene.`)
+  if (isSigned(doc)) warnings.push(`La firma digital de ${name} deja de ser válida.`)
   return warnings
 }
 
@@ -17,7 +17,7 @@ function isSigned(doc: PDFDocument): boolean {
     return list.asArray().some((_, i) => {
       const field = list.lookup(i)
       if (!(field instanceof PDFDict)) return false
-      return (field.lookup(name('FT')) === name('Sig') && dictAt(field, 'V') !== undefined) || visit(field, 'Kids', depth + 1)
+      return (field.lookup(pdfName('FT')) === pdfName('Sig') && dictAt(field, 'V') !== undefined) || visit(field, 'Kids', depth + 1)
     })
   }
   return visit(dictAt(doc.catalog, 'AcroForm'), 'Fields', 0)

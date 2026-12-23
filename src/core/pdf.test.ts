@@ -190,6 +190,10 @@ test('da las medidas de cada página tal como se ve', async () => {
   expect(await visible({ rotate: -90 })).toEqual([[842, 595]])
   expect(await visible({ rotate: 180 })).toEqual([[595, 842]])
   expect(await visible({}, (doc) => doc.getPage(0).setCropBox(0, 0, 500, 200))).toEqual([[500, 200]])
+  // El recorte puede salirse de la página, y entonces solo se ve la parte común.
+  expect(await visible({}, (doc) => doc.getPage(0).setCropBox(0, 0, 1000, 500))).toEqual([[595, 500]])
+  expect(await visible({}, (doc) => doc.getPage(0).setCropBox(300, 0, 600, 400))).toEqual([[295, 400]])
+  expect(await visible({}, (doc) => doc.getPage(0).setCropBox(900, 0, 600, 400))).toEqual([[595, 842]])
   // El giro puede estar escrito para todo el documento, y las medidas pueden faltar.
   expect(await visible({}, (doc) => doc.catalog.Pages().set(PDFName.of('Rotate'), PDFNumber.of(450)))).toEqual([[842, 595]])
   expect(await visible({}, (doc) => doc.getPage(0).node.delete(PDFName.of('MediaBox')))).toEqual([[612, 792]])
