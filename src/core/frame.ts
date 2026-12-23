@@ -1,16 +1,7 @@
-import {
-  concatTransformationMatrix,
-  PDFArray,
-  PDFName,
-  PDFNumber,
-  PDFOperator,
-  PDFOperatorNames,
-  PDFPage,
-  popGraphicsState,
-  pushGraphicsState,
-} from '@cantoo/pdf-lib'
+import { PDFArray, type PDFContentStream, PDFDict, PDFName, PDFNumber, PDFPage, PDFPageLeaf, type PDFRef } from '@cantoo/pdf-lib'
 import { type Matrix, pageSteps } from './content'
-import { name } from './objects'
+import { join } from './image'
+import { dictAt, name } from './objects'
 
 /** Los grados que gira la página al verla: 0, 90, 180 o 270. */
 export function rotationOf(page: PDFPage): number {
@@ -67,32 +58,61 @@ function common(boxes: (() => { x: number; y: number; width: number; height: num
  * Dibuja sobre una página, o por debajo de lo que tiene, con las medidas de lo que
  * se ve. Lo que ya había queda aislado, aunque dejara cambiada la escala o el color.
  */
-export function stamp(page: PDFPage, layer: 'encima' | 'debajo', draw: (page: PDFPage) => void): void {
+export function stamp(page: PDFPage, layer: 'encima' | 'debajo', draw: (sheet: PDFPage) => void): void {
   const { node, doc } = page
   const { context } = doc
-  const { matrix } = frameOf(page)
   const contents = node.lookup(name('Contents'))
   // Una lista propia: la de antes puede ser también la de otra página.
   const before = contents instanceof PDFArray ? contents.asArray() : contents ? [node.get(name('Contents'))!] : []
-  node.set(name('Contents'), context.obj([]))
-  // pdf-lib sigue escribiendo donde escribió la última vez. Con otro PDFPage empieza un contenido nuevo.
-  const fresh = PDFPage.of(node, page.ref, doc)
-  fresh.pushOperators(
-    // Para los lectores de pantalla es un adorno, no parte del texto.
-    PDFOperator.of(PDFOperatorNames.BeginMarkedContent, [name('Artifact')]),
-    pushGraphicsState(),
-    concatTransformationMatrix(...(matrix as [number, number, number, number, number, number])),
-  )
-  draw(fresh)
-  fresh.pushOperators(popGraphicsState(), PDFOperator.of(PDFOperatorNames.EndMarkedContent))
-  const drawn = (node.lookup(name('Contents')) as PDFArray).asArray()
+  const write = (text: string) => context.register(context.stream(text))
+  // Para los lectores de pantalla es un adorno, no parte del texto.
+  const own = `/Artifact BMC ${addDrawing(node, drawingOf(page, draw))} Do EMC`
   if (layer === 'debajo') {
-    node.set(name('Contents'), context.obj([...drawn, ...before]))
+    node.set(name('Contents'), context.obj([write(own), ...before]))
     return
   }
   const { open, close } = isolation(contents)
-  const write = (operator: string, count: number) => context.register(context.stream(`${operator} `.repeat(count)))
-  node.set(name('Contents'), context.obj([write('q', open), ...before, write('Q', close), ...drawn]))
+  node.set(name('Contents'), context.obj([write('q '.repeat(open)), ...before, write('Q '.repeat(close) + own)]))
+}
+
+/** Lo dibujado, en un objeto aparte que lleva sus propias letras e imágenes. */
+function drawingOf(page: PDFPage, draw: (sheet: PDFPage) => void): PDFRef {
+  const { context } = page.doc
+  const { width, height, matrix } = frameOf(page)
+  const leaf = PDFPageLeaf.withContextAndParent(context, page.ref)
+  const sheet = PDFPage.of(leaf, page.ref, page.doc)
+  sheet.setMediaBox(0, 0, width, height)
+  draw(sheet)
+  const parts = leaf.Contents() as PDFArray
+  const text = parts.asArray().map((ref) => {
+    const part = context.lookup(ref) as PDFContentStream
+    context.delete(ref as PDFRef)
+    return part.getUnencodedContents()
+  })
+  const dict = { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, width, height], Matrix: [...matrix], Resources: leaf.Resources()! }
+  return context.register(context.flateStream(join(text), dict))
+}
+
+/**
+ * Apunta un dibujo en los recursos de la página y da el nombre con el que se usa.
+ * Muchas páginas pueden compartir la misma lista, y pdf-lib la copiaría entera en cada una.
+ */
+function addDrawing(node: PDFPageLeaf, ref: PDFRef): PDFName {
+  const { context } = node
+  const shared = node.getInheritableAttribute(name('Resources'))
+  let resources = shared && context.lookup(shared)
+  if (!(resources instanceof PDFDict)) {
+    resources = context.obj({})
+    node.set(name('Resources'), resources)
+  }
+  let drawings = dictAt(resources as PDFDict, 'XObject')
+  if (!drawings) {
+    drawings = context.obj({})
+    ;(resources as PDFDict).set(name('XObject'), drawings)
+  }
+  const key = drawings.uniqueKey('FC')
+  drawings.set(key, ref)
+  return key
 }
 
 /** Cuántas veces hay que guardar el estado delante de un contenido, y recuperarlo detrás, para que no se note nada suyo. */

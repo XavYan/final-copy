@@ -98,7 +98,8 @@ export function Options({ files, value, onChange, onPick }: OptionsProps<NumberO
                   font-size={value.size}
                   fill={value.color}
                 >
-                  {number.text}
+                  {/* Si no, la vista previa juntaría los espacios seguidos. */}
+                  {number.text.replaceAll(' ', '\u00a0')}
                 </text>
               )
             )

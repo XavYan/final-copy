@@ -90,6 +90,16 @@ test('si dos páginas comparten el contenido, cada una lleva su número', async 
   expect(await textOf((await number(await doc.save(), [1, 2])).bytes)).toEqual(['Página 11', 'Página 12'])
 })
 
+test('un documento largo no engorda, aunque sus páginas compartan los recursos', async () => {
+  const doc = await PDFDocument.create()
+  const shared = doc.context.register(doc.context.obj({ XObject: {} }))
+  const pages = Array.from({ length: 400 }, (_, i) => i + 1)
+  for (const _ of pages) doc.addPage([300, 400]).node.set(PDFName.of('Resources'), shared)
+  const { bytes } = await number(await doc.save(), pages)
+  expect(bytes.length).toBeLessThan(300_000)
+  expect((await textOf(bytes)).at(-1)).toBe('400')
+}, 20_000)
+
 test('avisa de la contraseña, y de que deja de ser un PDF/A', async () => {
   const doc = await PDFDocument.create()
   doc.addPage()
