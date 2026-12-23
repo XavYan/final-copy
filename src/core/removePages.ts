@@ -9,23 +9,23 @@ import {
   PDFRef,
   PDFStream,
 } from '@cantoo/pdf-lib'
-import { namedDestinations, resolveDestination } from './copy'
+import { destinationPairs, namedDestinations, resolveDestination } from './copy'
 import { arrayAt, dictAt, isWidget, name, valuesOf } from './objects'
 import { pruneOutline } from './outline'
 import { trimResources } from './resources'
 
 /**
- * Quita páginas (desde 0) y conserva lo demás: formularios, índice lateral,
- * propiedades. El documento queda listo para guardarlo.
+ * Deja solo las páginas indicadas (desde 0) y en ese orden, y conserva lo demás:
+ * formularios, índice lateral, propiedades. El documento queda listo para guardarlo.
  *
  * `removePage` de pdf-lib deja en el archivo el contenido de la página quitada,
  * de donde se podría recuperar, y se fía de los recuentos internos del PDF, que
  * a veces están mal. Aquí se rehace la lista de páginas y se borra lo que solo
  * usaban las quitadas, incluidas sus entradas en el índice lateral.
  */
-export function removePages(doc: PDFDocument, indices: number[]): void {
+export function arrangePages(doc: PDFDocument, order: number[]): void {
   const pages = doc.getPages()
-  const kept = pages.filter((_, i) => !indices.includes(i))
+  const kept = order.map((index) => pages[index]!)
   const forgotten = new Set<PDFRef>(pages.map((page) => page.ref))
   for (const page of kept) forgotten.delete(page.ref)
 
@@ -58,7 +58,7 @@ export function removePages(doc: PDFDocument, indices: number[]): void {
   }
   forgetTags(doc, forgotten)
 
-  relabelPages(doc, pages.flatMap((page, i) => (forgotten.has(page.ref) || indices.includes(i) ? [] : [i])))
+  relabelPages(doc, order)
   const seen = new Set<PDFObject>()
   for (const { node } of kept) trimResources(node, seen)
   const root = doc.catalog.Pages()
@@ -79,6 +79,10 @@ export function removePages(doc: PDFDocument, indices: number[]): void {
   dropUnreachable(doc)
 }
 
+export function removePages(doc: PDFDocument, indices: number[]): void {
+  arrangePages(doc, doc.getPageIndices().filter((index) => !indices.includes(index)))
+}
+
 type IsGone = (dest: PDFObject | undefined) => boolean
 
 function removeLinks(page: PDFDict, isGone: IsGone): void {
@@ -97,23 +101,11 @@ function removeLinks(page: PDFDict, isGone: IsGone): void {
 function forgetDestinations(doc: PDFDocument, isGone: IsGone): void {
   const old = dictAt(doc.catalog, 'Dests')
   for (const key of old?.keys() ?? []) if (isGone(key)) old!.delete(key)
-  const visited = new Set<PDFDict>()
-  const visit = (tree: PDFDict | undefined) => {
-    if (!tree || visited.has(tree)) return
-    visited.add(tree)
-    const names = arrayAt(tree, 'Names')
-    if (names) {
-      const rest: PDFObject[] = []
-      for (let i = 0; i + 1 < names.size(); i += 2) if (!isGone(names.lookup(i))) rest.push(names.get(i), names.get(i + 1))
-      tree.set(name('Names'), doc.context.obj(rest))
-    }
-    const kids = arrayAt(tree, 'Kids')
-    kids?.asArray().forEach((_, i) => {
-      const kid = kids.lookup(i)
-      if (kid instanceof PDFDict) visit(kid)
-    })
-  }
-  visit(dictAt(dictAt(doc.catalog, 'Names'), 'Dests'))
+  const names = dictAt(doc.catalog, 'Names')
+  if (!names?.has(name('Dests'))) return
+  // En una sola lista, porque las ramas del árbol repiten el primer nombre y el último.
+  const rest = destinationPairs(doc).filter(([key]) => !isGone(key))
+  names.set(name('Dests'), doc.context.obj({ Names: rest.flat() }))
 }
 
 /** Rehace la numeración propia del documento («i, ii, 1, 2»), para que cada página conserve la suya. */

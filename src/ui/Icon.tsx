@@ -20,6 +20,7 @@ export function Icon({ path, size = 24 }: { path: string; size?: number }) {
 export const icons = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5',
   back: 'M14 5l-7 7 7 7',
+  forward: 'M10 5l7 7-7 7',
   up: 'M12 19V5M6 11l6-6 6 6',
   down: 'M12 5v14M6 13l6 6 6-6',
   check: 'M5 13l4 4L19 7',

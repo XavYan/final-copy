@@ -120,7 +120,12 @@ export function resolveDestination(
 
 /** Los destinos con nombre que figuran en el índice de nombres del documento. */
 export function namedDestinations(doc: PDFDocument): Map<string, PDFObject | undefined> {
-  const found = new Map<string, PDFObject | undefined>()
+  return new Map(destinationPairs(doc).map(([key, dest]) => [key.decodeText(), doc.context.lookup(dest)]))
+}
+
+/** Los destinos con nombre del documento, tal como están escritos y en su orden. */
+export function destinationPairs(doc: PDFDocument): [PDFString | PDFHexString, PDFObject][] {
+  const found: [PDFString | PDFHexString, PDFObject][] = []
   const visited = new Set<PDFDict>()
   const visit = (tree: PDFDict | undefined) => {
     if (!tree || visited.has(tree)) return
@@ -128,7 +133,7 @@ export function namedDestinations(doc: PDFDocument): Map<string, PDFObject | und
     const names = arrayAt(tree, 'Names')
     for (let i = 0; names && i + 1 < names.size(); i += 2) {
       const key = names.lookup(i)
-      if (key instanceof PDFString || key instanceof PDFHexString) found.set(key.decodeText(), names.lookup(i + 1))
+      if (key instanceof PDFString || key instanceof PDFHexString) found.push([key, names.get(i + 1)])
     }
     const kids = arrayAt(tree, 'Kids')
     for (let i = 0; kids && i < kids.size(); i++) {

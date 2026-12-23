@@ -2,9 +2,9 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFPageTree, PDFRef
 import { expect, test } from 'vitest'
 import { file, makePdf } from '../../tests/fixtures/make'
 import { labelsOf, textOf } from '../../tests/fixtures/read'
-import { appendPages } from './copy'
+import { appendPages, destinationPairs } from './copy'
 import { openPdf, savePdf } from './pdf'
-import { removePages } from './removePages'
+import { arrangePages, removePages } from './removePages'
 import { lossWarnings } from './warnings'
 
 const name = PDFName.of
@@ -82,9 +82,26 @@ test('al copiar una página tampoco van detrás los recursos de las demás', asy
   for (const needed of ['publico', 'hondo', '(uno)']) expect(left).toContain(needed)
 })
 
-test('si el contenido no se puede leer, los recursos se dejan como están', async () => {
+test('las tramas y máscaras sin recursos propios conservan lo que usan de la página', async () => {
+  const source = await pages(2)
+  const { context } = source
+  const form = (code: string, more = {}) => context.register(context.stream(code, { BBox: [0, 0, 9, 9], ...more }))
+  const { node } = source.getPage(0)
+  node.set(name('Contents'), form('/T scn /G1 gs'))
+  node.set(name('Resources'), context.obj({
+    XObject: { A: form('(uno) Tj', { Subtype: 'Form' }), B: form('(dos) Tj', { Subtype: 'Form' }), C: form('(tres) Tj', { Subtype: 'Form' }) },
+    Pattern: { T: form('/A Do', { PatternType: 1 }) },
+    ExtGState: { G1: { SMask: { S: 'Alpha', G: form('/B Do', { Subtype: 'Form' }) } } },
+  }))
+  const left = await everything((await remove(source, [1])).bytes)
+  expect(left).toContain('(uno)')
+  expect(left).toContain('(dos)')
+  expect(left).not.toContain('(tres)')
+})
+
+test.each([{ Filter: 'Crypt' }, { Filter: 'FlateDecode', DecodeParms: { Predictor: 12, Columns: 5 } }])('si el contenido no se puede leer, los recursos se dejan como están: %o', async (more) => {
   const source = await shared()
-  const raro = source.context.stream('/Im#201 Do', { Filter: 'Crypt' })
+  const raro = source.context.flateStream('/Im#201 Do', more)
   source.getPage(0).node.set(name('Contents'), source.context.register(raro))
   const { bytes } = await remove(source, [1])
   expect(await everything(bytes)).toContain('publico')
@@ -163,10 +180,11 @@ function outline(source: PDFDocument, entries: Entry[]): void {
     dict.set(name('Count'), PDFNumber.of(folded ? -kids.length : kids.length))
   }
   const names = context.obj([]) as PDFArray
+  const leaf = { Limits: [PDFString.of('destino SECRETO'), PDFString.of('destino Uno')], Names: names }
   const root = context.register(context.obj({}))
   add(context.lookup(root, PDFDict), entries, root, false)
   source.catalog.set(name('Outlines'), root)
-  source.catalog.set(name('Names'), context.obj({ Dests: { Names: names } }))
+  source.catalog.set(name('Names'), context.obj({ Dests: { Kids: [context.register(context.obj(leaf))] } }))
 }
 function titles(parent: PDFDict | undefined): unknown[] {
   const found: unknown[] = []
@@ -209,6 +227,29 @@ test('si no queda ninguna entrada, el índice lateral desaparece', async () => {
   const { doc } = await remove(source, [1])
   expect(outlineOf(doc)).toBeUndefined()
   expect(doc.catalog.has(name('OpenAction'))).toBe(false)
+})
+
+test('los enlaces a un destino con nombre siguen funcionando', async () => {
+  const source = await pages(3)
+  outline(source, [['Ñandú', 2], ['Dos', 1]])
+  const { doc } = await remove(source, [1])
+  const dest = outlineOf(doc)!.lookup(name('First'), PDFDict).lookup(name('Dest'))
+  const [key, target] = destinationPairs(doc)[0]!
+  expect(destinationPairs(doc)).toHaveLength(1)
+  expect(key.toString()).toBe(dest!.toString())
+  expect(doc.context.lookup(target, PDFArray).get(0)).toBe(doc.getPage(1).ref)
+})
+
+test('se puede cambiar el orden sin perder nada', async () => {
+  const source = await pages(3)
+  source.catalog.set(name('PageLabels'), source.context.obj({ Nums: [0, { S: 'r' }] }))
+  source.getForm().createTextField('campo').addToPage(source.getPage(2))
+  const doc = await openPdf(file(await source.save()))
+  arrangePages(doc, [2, 0])
+  const bytes = await savePdf(doc)
+  expect(await textOf(bytes)).toEqual(['Página 3', 'Página 1'])
+  expect(await labelsOf(bytes)).toEqual(['iii', 'i'])
+  expect((await PDFDocument.load(bytes)).getForm().getFields()).toHaveLength(1)
 })
 
 test('cada página conserva su propia numeración', async () => {

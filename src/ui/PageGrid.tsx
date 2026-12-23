@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { RenderDoc } from '../core/render'
 import type { InputFile } from '../core/types'
 import { Icon, icons } from './Icon'
+import { useArrange, useReorder } from './useReorder'
 
 export interface PageItem {
   key: string
@@ -56,6 +57,65 @@ export function PageGrid({ items, mark, onToggle, onRange }: Props) {
   )
 }
 
+interface SortableProps {
+  items: Omit<PageItem, 'selected'>[]
+  onMove(from: number, to: number): void
+  onRemove(index: number): void
+}
+
+/** Páginas que se ordenan arrastrando o con los botones de cada una. */
+export function SortableGrid({ items, onMove, onRemove }: SortableProps) {
+  const docs = useRenderDocs(items.map((item) => item.file))
+  const [said, setSaid] = useState('')
+  const several = new Set(items.map((item) => item.file.id)).size > 1
+  const label = (item: SortableProps['items'][number]) => `${item.page}${several ? ` de ${item.file.name}` : ''}`
+  const moveTo = (from: number, to: number) => {
+    onMove(from, to)
+    setSaid(`Página ${label(items[from]!)}, posición ${to + 1} de ${items.length}`)
+  }
+  const drag = useReorder(moveTo)
+  const { list, step, remove } = useArrange(items.map((item) => item.key), moveTo, (index) => {
+    onRemove(index)
+    setSaid(`Página ${label(items[index]!)} quitada`)
+  })
+
+  return (
+    <>
+      <ul class="pages sortable" ref={list} tabIndex={-1}>
+        {items.map((item, i) => (
+          <li key={item.key} data-key={item.key} {...drag(i)}>
+            <Thumbnail item={item} docs={docs} />
+            <p class="page-number">
+              {item.page}
+              {several && <span class="source">{item.file.name}</span>}
+            </p>
+            <div class="page-buttons">
+              <button type="button" class="icon-button" disabled={i === 0} aria-label={`Mover antes la página ${label(item)}`} onClick={() => step(i, -1)}>
+                <Icon path={icons.back} size={20} />
+              </button>
+              <button
+                type="button"
+                class="icon-button"
+                disabled={i === items.length - 1}
+                aria-label={`Mover después la página ${label(item)}`}
+                onClick={() => step(i, 1)}
+              >
+                <Icon path={icons.forward} size={20} />
+              </button>
+              <button type="button" class="icon-button" aria-label={`Quitar la página ${label(item)}`} onClick={() => remove(i)}>
+                <Icon path={icons.remove} size={20} />
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p class="hidden-text" role="status">
+        {said}
+      </p>
+    </>
+  )
+}
+
 type Docs = (file: InputFile) => Promise<RenderDoc>
 
 /** Abre cada archivo una sola vez y lo cierra cuando deja de usarse. */
@@ -82,7 +142,7 @@ function useRenderDocs(files: InputFile[]): Docs {
 }
 
 /** Solo tiene un lienzo mientras está cerca de la pantalla, para no agotar la memoria. */
-export function Thumbnail({ item, docs }: { item: PageItem; docs: Docs }) {
+export function Thumbnail({ item, docs }: { item: Omit<PageItem, 'selected'>; docs: Docs }) {
   const box = useRef<HTMLSpanElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [near, setNear] = useState(false)

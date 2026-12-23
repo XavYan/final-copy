@@ -31,36 +31,31 @@ export function trimResources(page: PDFPageLeaf, seen = new Set<PDFObject>()): v
 
 /** Copia la lista con solo lo usado, o devuelve undefined si no se puede saber qué se usa. */
 function trim(dict: PDFDict, used: Set<string>, seen: Set<PDFObject>): PDFDict | undefined {
-  // Un dibujo incrustado sin recursos propios usa los de la página.
-  const drawings = dictAt(dict, 'XObject')
   const pending = [...used]
   const visited = new Set<string>()
   while (pending.length > 0) {
     const key = pending.pop()!
     if (visited.has(key)) continue
     visited.add(key)
-    const drawing = drawings?.lookup(PDFName.of(key))
-    if (!(drawing instanceof PDFStream) || drawing.dict.lookup(name('Subtype')) !== name('Form')) continue
-    if (drawing.dict.has(name('Resources'))) {
-      trimForm(drawing, seen)
-      continue
-    }
-    const inner = new Set<string>()
-    if (!collectNames(drawing, inner)) return undefined
-    for (const more of inner) {
-      used.add(more)
-      pending.push(more)
-    }
-  }
-  for (const key of used) {
     const resource = (kind: string) => dictAt(dict, kind)?.lookup(PDFName.of(key))
     const font = resource('Font')
     if (font instanceof PDFDict && font.lookup(name('Subtype')) === name('Type3') && !trimType3(font, seen)) return undefined
-    const pattern = resource('Pattern')
-    if (pattern instanceof PDFStream) trimForm(pattern, seen)
     const state = resource('ExtGState')
     const mask = state instanceof PDFDict && dictAt(state, 'SMask')?.lookup(name('G'))
-    if (mask instanceof PDFStream) trimForm(mask, seen)
+    for (const drawing of [resource('XObject'), resource('Pattern'), mask]) {
+      if (!(drawing instanceof PDFStream) || drawing.dict.lookup(name('Subtype')) === name('Image')) continue
+      if (drawing.dict.has(name('Resources'))) {
+        trimForm(drawing, seen)
+        continue
+      }
+      // Un dibujo sin recursos propios usa los de la página.
+      const inner = new Set<string>()
+      if (!collectNames(drawing, inner)) return undefined
+      for (const more of inner) {
+        used.add(more)
+        pending.push(more)
+      }
+    }
   }
   const result = dict.clone()
   for (const kind of kinds) {
@@ -105,6 +100,8 @@ function trimType3(font: PDFDict, seen: Set<PDFObject>): boolean {
 function collectNames(stream: PDFObject, names: Set<string>): boolean {
   if (!(stream instanceof PDFRawStream)) return false
   if (stream.contents.length === 0) return true
+  // pdf-lib no deshace esta forma de comprimir, y devolvería otra cosa sin avisar.
+  if (stream.dict.has(name('DecodeParms'))) return false
   let code: string
   try {
     code = new TextDecoder('latin1').decode(decodePDFRawStream(stream).decode())

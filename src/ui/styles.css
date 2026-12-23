@@ -576,6 +576,50 @@ h2:focus {
   opacity: 0.45;
 }
 
+.sortable li {
+  display: grid;
+  align-content: start;
+  padding: 10px 6px 4px;
+  border-radius: 6px;
+  cursor: grab;
+}
+
+.sortable li:hover {
+  background: var(--line);
+}
+
+.sortable li[data-dragging] {
+  opacity: 0.5;
+}
+
+.sortable li[data-over] {
+  background: var(--marker);
+}
+
+.sortable .thumbnail {
+  margin-inline: 10px;
+}
+
+.sortable .page-number {
+  flex-wrap: wrap;
+  column-gap: 6px;
+}
+
+.sortable .source {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-buttons {
+  display: flex;
+  justify-content: center;
+}
+
 .thumbnail {
   display: grid;
   aspect-ratio: 1;
@@ -706,10 +750,16 @@ dialog h2 {
 }
 
 /* Miniaturas mayores en pantallas grandes, para no dibujar demasiadas a la vez. */
-@media (min-width: 1600px) {
+@media (min-width: 861px) and (min-height: 880px) {
   .pages {
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     max-width: 1250px;
+  }
+}
+
+@media (min-width: 861px) and (min-height: 1500px) {
+  .pages {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   }
 }
 
@@ -784,12 +834,17 @@ dialog h2 {
   }
 
   .pages {
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(clamp(100px, 20vw, 150px), 1fr));
     gap: 4px;
   }
 
   .page {
     padding: 8px 6px 4px;
+  }
+
+  .pages.sortable {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
   }
 
   .side,
@@ -805,6 +860,12 @@ dialog h2 {
 @media (hover: none) {
   .drag-hint,
   .grip {
+    display: none;
+  }
+}
+
+@media (hover: hover) {
+  .touch-hint {
     display: none;
   }
 }
