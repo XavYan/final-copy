@@ -535,6 +535,80 @@ h2:focus {
   font-size: 14px;
 }
 
+.pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  max-width: 1000px;
+}
+
+.page {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 10px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.page:hover {
+  background: var(--line);
+}
+
+.page[aria-pressed='true'] {
+  background: var(--marker);
+}
+
+.mark-remove .page[aria-pressed='true'] canvas {
+  opacity: 0.45;
+}
+
+.thumbnail {
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  font-size: 14px;
+}
+
+.thumbnail canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.page-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 24px;
+  font-weight: 700;
+}
+
+.current-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.current-file .file-name {
+  padding: 0;
+}
+
+.field-error {
+  color: var(--alert);
+}
+
+.field-error:not(:empty) {
+  margin-top: 6px;
+}
+
 .progress,
 .progress label {
   display: grid;
@@ -679,6 +753,15 @@ dialog h2 {
 
   .with-files {
     grid-template: 'messages' auto 'opening' auto 'desk' auto 'side' 1fr 'action' auto / minmax(0, 1fr);
+  }
+
+  .pages {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 4px;
+  }
+
+  .page {
+    padding: 8px 6px 4px;
   }
 
   .side,

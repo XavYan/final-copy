@@ -3,6 +3,7 @@ import { appendPages, hasOutline } from '../../core/copy'
 import { flattenForm } from '../../core/form'
 import { openPdf, savePdf } from '../../core/pdf'
 import type { Run } from '../../core/types'
+import { lossWarnings } from '../../core/warnings'
 import type { JoinOptions } from './index'
 
 export const run: Run<JoinOptions> = async (files, { order }, ctx) => {
@@ -16,9 +17,10 @@ export const run: Run<JoinOptions> = async (files, { order }, ctx) => {
   for (const [i, file] of sorted.entries()) {
     const doc = await openPdf(file)
     // Los campos no sobreviven a la copia, y los de dos archivos podrían llamarse igual.
+    const losses = lossWarnings(file, doc)
     const { hadFields, incomplete } = flattenForm(doc)
     await appendPages(joined, doc)
-    if (file.password) warnings.push(`${file.name} tenía contraseña y el resultado no la tiene.`)
+    warnings.push(...losses)
     if (hadFields) warnings.push(`Los campos rellenables de ${file.name} ahora son texto fijo.`)
     if (incomplete) warnings.push(`Revisa ${file.name}: algún dato de sus campos no se ha podido mostrar entero.`)
     if (hasOutline(doc)) warnings.push(`El índice lateral de ${file.name} no pasa al resultado.`)

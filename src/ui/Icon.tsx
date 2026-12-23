@@ -22,6 +22,7 @@ export const icons = {
   back: 'M14 5l-7 7 7 7',
   up: 'M12 19V5M6 11l6-6 6 6',
   down: 'M12 5v14M6 13l6 6 6-6',
+  check: 'M5 13l4 4L19 7',
   remove: 'M6 6l12 12M18 6L6 18',
   grip: 'M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01',
   lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3',

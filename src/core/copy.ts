@@ -101,7 +101,8 @@ function attachLinks(page: PDFPage, refs: Map<number, PDFRef>): void {
   }
 }
 
-function resolveDestination(
+/** La lista `[página, vista…]` a la que lleva un enlace, también si usa un nombre. */
+export function resolveDestination(
   doc: PDFDocument,
   dest: PDFObject | undefined,
   named: Map<string, PDFObject | undefined>,
@@ -113,7 +114,8 @@ function resolveDestination(
   return found instanceof PDFArray ? found : undefined
 }
 
-function namedDestinations(doc: PDFDocument): Map<string, PDFObject | undefined> {
+/** Los destinos con nombre que figuran en el índice de nombres del documento. */
+export function namedDestinations(doc: PDFDocument): Map<string, PDFObject | undefined> {
   const found = new Map<string, PDFObject | undefined>()
   const visited = new Set<PDFDict>()
   const visit = (tree: PDFDict | undefined) => {

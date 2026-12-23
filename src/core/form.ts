@@ -18,7 +18,7 @@ import {
   popGraphicsState,
   pushGraphicsState,
 } from '@cantoo/pdf-lib'
-import { annotationsOf, arrayAt, dictAt, name } from './objects'
+import { annotationsOf, arrayAt, dictAt, isWidget, name } from './objects'
 
 export interface FlattenResult {
   hadFields: boolean
@@ -48,10 +48,6 @@ export function flattenForm(doc: PDFDocument): FlattenResult {
   }
   doc.catalog.delete(PDFName.of('AcroForm'))
   return { hadFields: true, incomplete }
-}
-
-function isWidget(annotation: unknown): annotation is PDFDict {
-  return annotation instanceof PDFDict && annotation.lookup(name('Subtype')) === name('Widget')
 }
 
 function removeWidgets({ node }: PDFPage): void {
