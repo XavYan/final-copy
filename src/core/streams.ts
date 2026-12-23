@@ -15,6 +15,9 @@ export interface Reading {
   verified: boolean
 }
 
+/** Las demás compresiones de la norma, y las abreviaturas que escriben algunos programas. */
+const otherFilters = 'DCTDecode JPXDecode CCITTFaxDecode JBIG2Decode Crypt DCT CCF Fl LZW A85 AHx RL'.split(' ')
+
 /** Descomprime un contenido paso a paso. Si está estropeado, da lo que se puede leer. */
 export function readStream(stream: PDFRawStream): Reading {
   const list = (key: string) => {
@@ -41,7 +44,7 @@ export function readStream(stream: PDFRawStream): Reading {
     } catch (error) {
       if (isMemoryError(error)) throw error
       // Una compresión que pdf-lib no conoce se copia tal cual, no es un daño.
-      if (error instanceof UnsupportedEncodingError) return { data, state, ...left(i) }
+      if (error instanceof UnsupportedEncodingError && otherFilters.some((known) => filter === name(known))) return { data, state, ...left(i) }
       return { data: new Uint8Array(), state: 'roto', ...left(i + 1) }
     }
     let decoded: Uint8Array

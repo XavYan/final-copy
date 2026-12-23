@@ -47,8 +47,8 @@ export interface Trace {
   starts: Map<PDFRef, number>
   /** Objetos que se han leído, pero que no acaban donde deben o tienen un trozo en blanco. */
   suspects: Set<PDFRef>
-  /** Lo que dicen los índices del archivo: si cada objeto se usa o está borrado. */
-  listed: Map<PDFRef, boolean>
+  /** Lo que dicen los índices del archivo: si cada objeto se usa, y dónde está o en qué grupo. */
+  listed: Map<PDFRef, { used: boolean; offset?: number; group?: number }>
 }
 
 const traces = new WeakMap<PDFContext, Trace>()
@@ -80,7 +80,10 @@ class Reader extends PDFParser {
     traces.set(this.context, trace)
     // Los PDF de macOS apuntan en la posición cero los objetos que al final no usan.
     const list = (entries: Entries) =>
-      entries.forEach(({ ref, deleted, offset, inObjectStream }) => trace.listed.set(ref, !deleted && (offset > 0 || inObjectStream === true)))
+      entries.forEach(({ ref, deleted, offset, inObjectStream }) => {
+        const used = !deleted && offset > 0
+        trace.listed.set(ref, !used ? { used } : inObjectStream ? { used, group: offset } : { used, offset })
+      })
     const steps = this as unknown as Steps
     const { parseIndirectObject, maybeParseCrossRefSection, matchIndirectObjectHeader } = steps
     steps.parseIndirectObject = async () => {

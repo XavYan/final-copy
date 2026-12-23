@@ -225,3 +225,23 @@ test('recupera el título aunque se pierda el final del archivo', async () => {
   const { doc: mended } = await repair(mendablePlain['sin índice']!(await doc.save({ useObjectStreams: false })))
   expect(mended.getTitle()).toBe('Informe')
 })
+
+test('no da por buena la versión anterior de un formulario rellenado al final del archivo', async () => {
+  for (const compressed of [true, false]) {
+    const blank = await PDFDocument.load(await makePdf({ pages: 1, formValue: 'sin rellenar' }))
+    const doc = await PDFDocument.load(await blank.save({ useObjectStreams: compressed }), { forIncrementalUpdate: true })
+    const field = doc.getForm().getTextField('campo')
+    doc.context.snapshot!.markObjForSave(field.acroField.dict)
+    field.setText('relleno')
+    const text = latin1(await doc.save({ useObjectStreams: true }))
+    const healthy = await repair(bytesOf(text))
+    expect(healthy).toMatchObject({ damaged: false })
+    expect(healthy.doc.getForm().getTextField('campo').getText()).toBe('relleno')
+    const group = [...text.matchAll(/\/Type \/ObjStm[^]*?stream\n/g)].at(-1)!
+    for (const offset of [4, 40, 80]) {
+      const bytes = bytesOf(text)
+      bytes[group.index + group[0].length + offset]! ^= 4
+      expect(await repair(bytes)).toMatchObject({ damaged: true, outside: true })
+    }
+  }
+})

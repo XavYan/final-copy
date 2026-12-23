@@ -31,6 +31,7 @@ export async function repairPdf(file: InputFile): Promise<Repair> {
   const goodIndex = hasGoodIndex(file.bytes)
   if (!goodIndex) findInfo(doc)
   suspectPacked(doc)
+  suspectMoved(doc, file.bytes)
   const lost = lossFinder(doc, mendStreams(doc, file.bytes), !intact)
   const outside = lostOutside(doc, lost)
   const { pages, expected, unsorted } = collectPages(doc, lost)
@@ -174,23 +175,44 @@ function hasGoodIndex(bytes: Uint8Array): boolean {
 }
 
 /**
- * Muchos programas guardan los objetos comprimidos en grupos. pdf-lib los lee sin mirar
- * si el grupo está estropeado, así que se desconfía de todo lo que no venga de uno entero.
+ * Muchos programas guardan los objetos comprimidos en grupos. pdf-lib los lee sin mirar si
+ * el grupo está estropeado, y si no puede, se queda con una versión anterior del objeto.
  */
 function suspectPacked({ context }: PDFDocument): void {
-  const { starts, suspects } = traceOf(context)
-  const trusted = new Set<PDFRef>()
+  const { starts, suspects, listed } = traceOf(context)
   const objects = context.enumerateIndirectObjects()
-  for (const [, group] of objects) {
-    if (!(group instanceof PDFRawStream) || group.dict.lookup(name('Type')) !== name('ObjStm')) continue
-    const { data, state } = readStream(group)
-    const first = group.dict.lookup(name('First'))
-    if (state === 'roto' || !(first instanceof PDFNumber)) continue
+  const sound = new Set<number>()
+  /** El último grupo en el que aparece cada objeto. */
+  const last = new Map<PDFRef, { start: number; whole: boolean }>()
+  const groups = objects.filter(([, object]) => object instanceof PDFRawStream && object.dict.lookup(name('Type')) === name('ObjStm'))
+  const startOf = (ref: PDFRef) => starts.get(ref) ?? -1
+  for (const [ref, group] of groups.sort(([a], [b]) => startOf(a) - startOf(b))) {
+    const { data, state } = readStream(group as PDFRawStream)
+    const first = (group as PDFRawStream).dict.lookup(name('First'))
+    const whole = state !== 'roto' && first instanceof PDFNumber
+    if (whole) sound.add(ref.objectNumber)
     // Delante van las parejas de número de objeto y posición.
-    const header = latin1(data.subarray(0, first.asNumber())).trim().split(/\s+/)
-    header.forEach((number, i) => i % 2 === 0 && trusted.add(PDFRef.of(Number(number))))
+    const header = latin1(data.subarray(0, first instanceof PDFNumber ? first.asNumber() : 0)).trim().split(/\s+/)
+    header.forEach((number, i) => i % 2 === 0 && /^\d+$/.test(number) && last.set(PDFRef.of(Number(number)), { start: startOf(ref), whole }))
   }
-  for (const [ref] of objects) if (!starts.has(ref) && !trusted.has(ref)) suspects.add(ref)
+  for (const [ref] of objects) {
+    const group = listed.get(ref)?.group
+    const packed = last.get(ref)
+    const alone = starts.get(ref)
+    if (group !== undefined && !sound.has(group)) suspects.add(ref)
+    else if (packed && packed.start > (alone ?? -1)) {
+      if (!packed.whole) suspects.add(ref)
+    } else if (alone === undefined) suspects.add(ref)
+  }
+}
+
+/** Si casi todo está donde dice el índice, lo que no lo está es una versión anterior, porque la buena no se ha podido leer. */
+function suspectMoved({ context }: PDFDocument, bytes: Uint8Array): void {
+  const { starts, suspects, listed } = traceOf(context)
+  const header = Math.max(latin1(bytes.subarray(0, 1024)).indexOf('%PDF-'), 0)
+  const located = [...listed].filter(([ref, { offset }]) => offset !== undefined && starts.has(ref))
+  const moved = located.filter(([ref, { offset }]) => ![offset!, offset! + header].includes(starts.get(ref)!))
+  if (moved.length * 2 < located.length) moved.forEach(([ref]) => suspects.add(ref))
 }
 
 /** Vuelve a escribir los contenidos comprimidos que solo se leen en parte. Devuelve a cuáles les falta algo. */
@@ -303,7 +325,7 @@ function lossFinder({ context }: PDFDocument, broken: Set<PDFObject>, damaged: b
     if (!object) return false
     const target = context.lookup(object)
     // Un PDF sano puede hablar de algo que nunca existió, o que se borró. Los índices lo dicen.
-    if (!target) return object instanceof PDFRef && (listed.size === 0 || (listed.get(object) ?? damaged))
+    if (!target) return object instanceof PDFRef && (listed.size === 0 || (listed.get(object)?.used ?? damaged))
     if (target instanceof PDFInvalidObject || broken.has(target)) return true
     if (object instanceof PDFRef && suspects.has(object)) return true
     // A un contenido sin su final solo le queda el diccionario. Los datos del cifrado también dicen su tamaño.

@@ -21,7 +21,7 @@ test('un PDF cortado que Unir rechaza se repara y luego se une', async ({ page }
   await page.getByRole('button', { name: 'Seguir con otra herramienta' }).click()
   await page.getByRole('link', { name: 'Unir PDF' }).click()
   // Hasta que no se abre el que viene de antes, el nuevo podría quedar delante.
-  await expect(page.getByText('informe_reparado.pdf')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Quitar informe_reparado.pdf' })).toBeVisible()
   await choose(page, upload('b.pdf', await makePdf({ pages: 1 })))
   const joined = await runAndDownload(page, page.getByRole('button', { name: 'Unir y descargar' }))
   expect(await textOf(joined.bytes)).toEqual([...texts, 'Página 1'])
