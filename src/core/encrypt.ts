@@ -26,6 +26,9 @@ export async function encryptPdf(doc: PDFDocument, options: SecurityOptions): Pr
   for (const [ref, object] of doc.context.enumerateIndirectObjects()) {
     if (object instanceof PDFInvalidObject) lost = doc.context.delete(ref) || lost
   }
+  // La norma pide que el título y el autor estén en un objeto aparte. Si no, no se cifrarían.
+  const { trailerInfo } = doc.context
+  if (trailerInfo.Info instanceof PDFDict) trailerInfo.Info = doc.context.register(trailerInfo.Info)
   doc.encrypt(options)
   encryptLooseTexts(doc)
   return { bytes: await doc.save({ useObjectStreams: true }), lost }

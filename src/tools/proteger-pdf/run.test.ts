@@ -163,3 +163,13 @@ test.each([
   expect(after).toContain('begin="\ufeff"')
   expect(after).not.toMatch(/part|conformance|corr/)
 })
+
+test('cifra también el título y el autor escritos fuera de su sitio', async () => {
+  const doc = await PDFDocument.create()
+  doc.addPage()
+  doc.setTitle('Secreto')
+  const plain = latin1(await doc.save({ useObjectStreams: false })).replace(/\/Info \d+ 0 R/, '/Info << /Title (Muy secreto) >>')
+  const { files } = await protect([file(bytesOf(plain))])
+  expect(latin1(files[0]!.bytes)).not.toContain('Muy secreto')
+  expect((await openPdf({ ...file(files[0]!.bytes), password: 'abc' })).getTitle()).toBe('Muy secreto')
+})

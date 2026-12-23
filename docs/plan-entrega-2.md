@@ -193,8 +193,8 @@ export function repairPdf(file: InputFile): Promise<Repair>
 
 También `openIncoming(incoming, accept, askPassword, signal, tolerant?: boolean)` y `run: Run<Record<string, never>>`. De 1 a 10 archivos. Resultado: `{archivo}_reparado.pdf`, o `reparados.zip`. Botón: «Reparar y descargar».
 
-- [ ] Escribir en `damage.ts` los daños: `startxref` equivocado o ausente, bytes desplazados, `/Length` erróneo, saltos de línea cambiados, sin catálogo y cortado al 60 %. Cada uno, con y sin objetos comprimidos cuando se pueda.
-- [ ] Escribir las pruebas:
+- [x] Escribir en `damage.ts` los daños: `startxref` equivocado o ausente, bytes desplazados, `/Length` erróneo, saltos de línea cambiados, sin catálogo y cortado al 60 %. Cada uno, con y sin objetos comprimidos cuando se pueda.
+- [x] Escribir las pruebas:
 
 ```ts
 expect(await textOf(await repaired(sinIndice))).toEqual(paginas) // igual para todos salvo el cortado
@@ -206,14 +206,14 @@ await expect(repairPdf(cifradoYCortado)).rejects.toMatchObject({ code: 'irrepara
 await expect(repairPdf(basura)).rejects.toMatchObject({ code: 'irreparable' })
 ```
 
-- [ ] Añadir el código `irreparable`: «No se ha podido recuperar ninguna página. Prueba con otra copia del archivo.»
-- [ ] Programar `repairPdf` en este orden:
+- [x] Añadir el código `irreparable`: «No se ha podido recuperar ninguna página. Prueba con otra copia del archivo.»
+- [x] Programar `repairPdf` en este orden:
   1. Abrir con pdf-lib y recorrer el árbol de páginas, saltando las que no se pueden leer.
   2. Si no hay catálogo o árbol, leer con `PDFParser`, reunir los objetos `/Type /Page` en su orden y crear un árbol nuevo. Sin medidas, la página usa el tamaño carta.
   3. Volver a escribir los contenidos comprimidos que solo se leen en parte. Los ilegibles y las referencias perdidas marcan la página como incompleta.
   4. Si ninguna página conserva contenido, fallar con `irreparable`.
-- [ ] Programar la carga tolerante: acepta el archivo si contiene `%PDF-` o un objeto `N N obj`, pide la contraseña si hace falta y deja `pageCount` vacío. Las demás herramientas siguen rechazando los dañados.
-- [ ] Escribir `e2e/reparar.spec.ts`: un PDF cortado que Unir rechaza se carga en Reparar, se descarga y luego se une sin errores. Pasar las pruebas y guardar.
+- [x] Programar la carga tolerante: acepta el archivo si contiene `%PDF-` o un objeto `N N obj`, pide la contraseña si hace falta y deja `pageCount` vacío. Las demás herramientas siguen rechazando los dañados.
+- [x] Escribir `e2e/reparar.spec.ts`: un PDF cortado que Unir rechaza se carga en Reparar, se descarga y luego se une sin errores. Pasar las pruebas y guardar.
 
 ## Tareas 4 y 5: Comprimir
 

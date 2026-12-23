@@ -1,5 +1,4 @@
 import {
-  decodePDFRawStream,
   EncryptedPDFError,
   ParseSpeeds,
   PDFArray,
@@ -14,11 +13,11 @@ import {
   PDFPageTree,
   PDFRawStream,
   PDFRef,
-  UnsupportedEncodingError,
 } from '@cantoo/pdf-lib'
 import { latin1 } from './bytes'
 import { passwordForms, useOwnReader } from './reader'
 import { AppError, isMemoryError } from './errors'
+import { readStream } from './streams'
 import type { InputFile } from './types'
 
 useOwnReader()
@@ -97,7 +96,8 @@ export function savePdf(doc: PDFDocument): Promise<Uint8Array> {
   return doc.save()
 }
 
-async function load(file: InputFile): Promise<PDFDocument> {
+/** Abre el archivo sin comprobar si está dañado. */
+export async function load(file: InputFile): Promise<PDFDocument> {
   // La contraseña vacía abre también los PDF que solo tienen restricciones.
   for (const password of new Set(['', ...passwordForms(file.password ?? '')])) {
     try {
@@ -131,7 +131,7 @@ function isUnknownEncryption(error: unknown): boolean {
  * original estaba cifrado, ese índice hace que la copia guardada parezca
  * cifrada al volver a abrirla, así que se quita.
  */
-function removeOldXref({ context }: PDFDocument): void {
+export function removeOldXref({ context }: PDFDocument): void {
   for (const [ref, object] of context.enumerateIndirectObjects()) {
     if (isOldXref(object)) context.delete(ref)
   }
@@ -167,54 +167,8 @@ function checkContents(page: PDFPageLeaf): void {
   const parts = contents instanceof PDFArray ? contents.asArray().map((_, i) => contents.lookup(i)) : [contents]
   for (const part of parts) {
     if (!(part instanceof PDFRawStream)) throw new AppError('danado')
-    if (part.contents.length > 0 && !isReadable(part)) throw new AppError('danado')
+    if (part.contents.length > 0 && readStream(part).state !== 'entero') throw new AppError('danado')
   }
-}
-
-function isReadable(stream: PDFRawStream): boolean {
-  const list = (key: string) => {
-    const value = stream.dict.lookup(PDFName.of(key))
-    return value instanceof PDFArray ? value.asArray().map((_, i) => value.lookup(i)) : [value]
-  }
-  const params = list('DecodeParms')
-  let data = stream.contents
-  try {
-    for (const [i, filter] of list('Filter').entries()) {
-      if (!filter) continue
-      const step = PDFDict.withContext(stream.dict.context)
-      step.set(PDFName.of('Filter'), filter)
-      if (params[i]) step.set(PDFName.of('DecodeParms'), params[i])
-      const decoded = decodePDFRawStream(PDFRawStream.of(step, data)).decode()
-      if (filter === PDFName.of('FlateDecode') && !endsWithChecksum(data, decoded)) return false
-      data = decoded
-    }
-    return true
-  } catch (error) {
-    if (isMemoryError(error)) throw error
-    // Una compresión que pdf-lib no conoce se copia tal cual, no es un daño.
-    return error instanceof UnsupportedEncodingError
-  }
-}
-
-/**
- * pdf-lib no comprueba la suma de control que cierra los datos comprimidos, y si
- * están estropeados devuelve lo que puede. Detrás de ella puede haber algún byte suelto.
- */
-function endsWithChecksum(compressed: Uint8Array, decoded: Uint8Array): boolean {
-  const sum = adler32(decoded)
-  const end = compressed.slice(-16)
-  const view = new DataView(end.buffer)
-  return end.some((_, i) => i + 4 <= end.length && view.getUint32(i) === sum)
-}
-
-function adler32(bytes: Uint8Array): number {
-  let a = 1
-  let b = 0
-  for (const byte of bytes) {
-    a = (a + byte) % 65521
-    b = (b + a) % 65521
-  }
-  return b * 65536 + a
 }
 
 /** Detecta los archivos cortados, por ejemplo por una descarga a medias. */
@@ -242,7 +196,7 @@ function checkReferences({ context }: PDFDocument): void {
   for (const [, object] of context.enumerateIndirectObjects()) check(object)
 }
 
-function lastIndexOf(bytes: Uint8Array, text: string): number {
+export function lastIndexOf(bytes: Uint8Array, text: string): number {
   const codes = [...text].map((char) => char.charCodeAt(0))
   let at = bytes.lastIndexOf(codes[0]!)
   while (at >= 0 && !codes.every((code, i) => bytes[at + i] === code)) {

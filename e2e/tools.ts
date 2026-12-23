@@ -27,6 +27,7 @@ const prepare: Record<ToolId, (page: Page) => Promise<void>> = {
     await onePdf(page)
     await page.getByRole('button', { name: /derecha/ }).first().click()
   },
+  'reparar-pdf': onePdf,
   'jpg-a-pdf': (page) => choose(page, upload('foto.jpg', makeImage('jpeg'), 'image/jpeg')),
   'pdf-a-jpg': onePdf,
   'desbloquear-pdf': async (page) =>

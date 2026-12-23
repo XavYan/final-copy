@@ -59,6 +59,8 @@ export interface ToolDef<O = unknown> extends ToolInfo {
   minFiles: number
   maxFiles: number
   runsIn: 'worker' | 'page'
+  /** Si la carga acepta también los PDF dañados. Sin ella, es «estricto». */
+  intake?: 'estricto' | 'tolerante'
   actionLabel: string
   defaults(files: InputFile[]): O
   /** Adapta las opciones cuando cambian los archivos. Sin ella, vuelven a las iniciales. */

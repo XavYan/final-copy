@@ -80,7 +80,7 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
             }
             setRequest({ fileName, wrong, answer })
           })
-        const file = await openIncoming(item, tool.accept, ask, signal)
+        const file = await openIncoming(item, tool.accept, ask, signal, tool.intake === 'tolerante')
         if (signal.aborted) return
         if (!file) continue
         opened.push(file)

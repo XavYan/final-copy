@@ -47,3 +47,18 @@ test('rechaza los archivos de otro tipo y los que no se pueden leer', async () =
   const unreadable = { name: 'x', read: () => Promise.reject(new DOMException('borrado', 'NotReadableError')) }
   await expect(openIncoming(unreadable, pdfOnly, ask, signal)).rejects.toMatchObject({ code: 'inesperado' })
 })
+
+test('solo la carga tolerante acepta los PDF dañados', async () => {
+  const pdf = await makePdf({ pages: 2 })
+  const cutFile = pdf.slice(0, pdf.length / 2)
+  const headless = new TextEncoder().encode('basura\n1 0 obj\n<< >>\nendobj')
+  for (const bytes of [cutFile, headless]) {
+    await expect(openIncoming(incoming(bytes), pdfOnly, ask, signal)).rejects.toBeInstanceOf(Error)
+    const file = await openIncoming(incoming(bytes), pdfOnly, ask, signal, true)
+    expect(file).toMatchObject({ name: 'a.pdf', mime: 'application/pdf' })
+    expect(file!.pageCount).toBeUndefined()
+  }
+  await expect(openIncoming(incoming(new TextEncoder().encode('hola')), pdfOnly, ask, signal, true)).rejects.toMatchObject({ code: 'no-valido' })
+  ask.mockResolvedValueOnce('abc')
+  expect(await openIncoming(incoming(await makePdf({ pages: 1, userPassword: 'abc' })), pdfOnly, ask, signal, true)).toMatchObject({ pageCount: 1 })
+})

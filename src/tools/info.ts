@@ -35,6 +35,13 @@ export const toolInfos = [
     keywords: ['mover', 'reorganizar', 'cambiar', 'hojas'],
   },
   {
+    id: 'reparar-pdf',
+    name: 'Reparar PDF',
+    group: 'Optimizar',
+    icon: `${sheet}M13 9l-3 4h4l-3 4`,
+    keywords: ['dañado', 'roto', 'recuperar', 'arreglar', 'estropeado', 'corrupto', 'no se abre'],
+  },
+  {
     id: 'jpg-a-pdf',
     name: 'JPG a PDF',
     group: 'Convertir',
