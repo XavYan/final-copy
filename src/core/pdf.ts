@@ -16,8 +16,11 @@ import {
   PDFRef,
   UnsupportedEncodingError,
 } from '@cantoo/pdf-lib'
+import { passwordForms, useOwnDecryption } from './decrypt'
 import { AppError, isMemoryError } from './errors'
 import type { InputFile } from './types'
+
+useOwnDecryption()
 
 /** Abre un PDF. Si solo tiene restricciones de uso, se abre sin pedir nada. */
 export async function openPdf(file: InputFile): Promise<PDFDocument> {
@@ -95,7 +98,7 @@ export function savePdf(doc: PDFDocument): Promise<Uint8Array> {
 
 async function load(file: InputFile): Promise<PDFDocument> {
   // La contraseña vacía abre también los PDF que solo tienen restricciones.
-  for (const password of new Set(['', file.password ?? ''])) {
+  for (const password of new Set(['', ...passwordForms(file.password ?? '')])) {
     try {
       return await PDFDocument.load(file.bytes, {
         password,
@@ -119,7 +122,7 @@ function isPasswordError(error: unknown): boolean {
 
 /** Los certificados y los métodos fuera de la norma. pdf-lib tampoco tiene una clase para esto. */
 function isUnknownEncryption(error: unknown): boolean {
-  return error instanceof Error && /^(unknown encryption method|unsupported encryption algorithm|Unknown crypto method|Invalid crypt filter name)/i.test(error.message)
+  return error instanceof Error && /^(unknown encryption method|unsupported encryption algorithm)/i.test(error.message)
 }
 
 /**

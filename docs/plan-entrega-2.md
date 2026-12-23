@@ -39,7 +39,7 @@ Un PDF que solo tiene texto apenas se reducirá.
 
 ### Lo que hace falta de Himar
 
-- [ ] Aprobar este plan. Hasta entonces no se escribe código.
+- [x] Aprobar este plan. Hasta entonces no se escribe código.
 - [ ] Al terminar, dar el visto bueno para publicar y probar las siete herramientas con archivos propios.
 
 ### Auditoría de cada tarea
@@ -110,8 +110,8 @@ En todas las tareas el orden es el mismo: escribir la prueba, ver que falla, pro
 
 **Produce:** `isProtected(file: InputFile): Promise<boolean>`, `signatureWarnings(doc: PDFDocument, name: string): string[]`, `run: Run<Record<string, never>>`, y en `makePdf` las opciones `algorithm?: EncryptionAlgorithm` y `permissions?`. De 1 a 20 archivos. Resultado: `{archivo}_desbloqueado.pdf`, o el ZIP `desbloqueados.zip`. Botón: «Desbloquear y descargar».
 
-- [ ] Copiar este plan a `docs/` y cambiar en `docs/diseno.md` la fila de qpdf-wasm: pdf-lib protege, desbloquea y repara.
-- [ ] Escribir las pruebas. La primera se repite con `RC4-40`, `RC4-128`, `AES-128` y `AES-256`:
+- [x] Copiar este plan a `docs/` y cambiar en `docs/diseno.md` la fila de qpdf-wasm: pdf-lib protege, desbloquea y repara.
+- [x] Escribir las pruebas. La primera se repite con `RC4-40`, `RC4-128`, `AES-128` y `AES-256`:
 
 ```ts
 expect(await textOf(out)).toEqual(['Página 1', 'Página 2']) // abierto con 'abc' y leído sin contraseña
@@ -123,10 +123,10 @@ expect(result.warnings.join()).not.toContain('tenía contraseña') // es justo l
 await expect(openPdf(conCertificado)).rejects.toMatchObject({ code: 'cifrado' })
 ```
 
-- [ ] Programar `isProtected` abriendo sin descifrar (`ignoreEncryption: true`) y mirando `isEncrypted`.
-- [ ] Añadir el código `cifrado`: «Este PDF está protegido de una forma que la web no sabe abrir, por ejemplo con un certificado.» `conCertificado` es una muestra con `/Filter /Adobe.PubSec`.
-- [ ] Programar `run` con `openPdf` y `savePdf`. Conserva el aviso de firma digital.
-- [ ] Escribir `e2e/desbloquear.spec.ts`: contraseña mala y luego buena, archivo solo con restricciones y archivo sin proteger. Pasar las pruebas y guardar.
+- [x] Programar `isProtected` abriendo sin descifrar (`ignoreEncryption: true`) y mirando `isEncrypted`.
+- [x] Añadir el código `cifrado`: «Este PDF está protegido de una forma que la web no sabe abrir, por ejemplo con un certificado.» `conCertificado` es una muestra con `/Filter /Adobe.PubSec`.
+- [x] Programar `run` con `openPdf` y `savePdf`. Conserva el aviso de firma digital.
+- [x] Escribir `e2e/desbloquear.spec.ts`: contraseña mala y luego buena, archivo solo con restricciones y archivo sin proteger. Pasar las pruebas y guardar.
 
 ### Tarea 2. Proteger PDF
 
