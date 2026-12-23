@@ -612,12 +612,12 @@ h2:focus {
   margin-inline: 10px;
 }
 
-.with-buttons .page-number {
+.pages:is(.with-buttons, .plan) .page-number {
   flex-wrap: wrap;
   column-gap: 6px;
 }
 
-.sortable .source {
+.pages .source {
   overflow: hidden;
   max-width: 100%;
   color: var(--muted);
@@ -625,6 +625,19 @@ h2:focus {
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.plan li {
+  padding: 10px 10px 6px;
+  border-radius: 6px;
+}
+
+.plan li[data-group='odd'] {
+  background: var(--marker);
+}
+
+.plan li[data-group='even'] {
+  background: #fff;
 }
 
 .turned {
@@ -655,7 +668,8 @@ h2:focus {
   font-weight: 700;
 }
 
-.choices label {
+.choices label,
+.check {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -663,11 +677,50 @@ h2:focus {
   cursor: pointer;
 }
 
-.choices input {
+.choices input,
+.check input {
+  flex: none;
   width: 20px;
   height: 20px;
   margin: 0;
   accent-color: var(--petrol);
+}
+
+.tabs {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--field);
+}
+
+.tabs label {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 48px;
+  border-bottom: 4px solid transparent;
+  cursor: pointer;
+}
+
+.tabs label:has(:checked) {
+  border-color: var(--petrol);
+  font-weight: 700;
+}
+
+.tabs label:hover {
+  background: var(--desk);
+}
+
+.tabs label:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.tabs input {
+  position: absolute;
+  opacity: 0;
 }
 
 .pair {
@@ -891,6 +944,11 @@ dialog h2 {
     background: var(--desk);
   }
 
+  /* Si los ajustes mandan sobre todas las páginas, van antes: un documento largo los dejaría muy abajo. */
+  .with-files:has(.side + .desk) {
+    grid-template: 'messages' auto 'opening' auto 'side' auto 'desk' 1fr 'action' auto / minmax(0, 1fr);
+  }
+
   .with-files .desk {
     background: var(--desk);
   }
@@ -906,7 +964,8 @@ dialog h2 {
     gap: 4px;
   }
 
-  .page {
+  .page,
+  .plan li {
     padding: 8px 6px 4px;
   }
 

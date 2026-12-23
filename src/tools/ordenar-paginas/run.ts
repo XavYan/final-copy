@@ -10,16 +10,16 @@ import type { SortOptions } from './index'
 
 export const run: Run<SortOptions> = async (files, { sequence }, ctx) => {
   const used = files.filter((file) => sequence.some(({ fileId }) => fileId === file.id))
-  const { doc, warnings } = used.length === 1 ? await sortOne(used[0]!, sequence) : await mix(used, sequence, ctx)
+  const { doc, warnings } = used.length === 1 ? await sortOne(used[0]!, sequence, nameAmong(files, used[0]!)) : await mix(used, sequence, ctx)
   const bytes = await savePdf(doc)
   ctx.progress(used.length + 1, used.length + 1)
   return { files: [{ name: `${baseName(files[0]!.name)}_ordenado.pdf`, mime: 'application/pdf', bytes }], warnings }
 }
 
 /** Con un solo archivo no se copia nada: conserva sus campos y su índice lateral. */
-async function sortOne(file: InputFile, sequence: SortOptions['sequence']) {
+async function sortOne(file: InputFile, sequence: SortOptions['sequence'], shownName: string) {
   const doc = await openPdf(file)
-  const warnings = lossWarnings(file, doc)
+  const warnings = lossWarnings(file, doc, shownName)
   arrangePages(doc, sequence.map(({ page }) => page - 1))
   return { doc, warnings }
 }

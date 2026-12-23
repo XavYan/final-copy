@@ -1,6 +1,8 @@
-/** Lee una lista como «1,5-8». Las páginas empiezan en 1, no se repiten y conservan el orden escrito. */
-export function parsePages(text: string, pageCount: number): { pages: number[] } | { error: string } {
-  const pages = new Set<number>()
+export type PageRange = [first: number, last: number]
+
+/** Lee una lista como «1,5-8» y devuelve sus tramos tal como están escritos. Las páginas empiezan en 1. */
+export function parseRanges(text: string, pageCount: number): { ranges: PageRange[] } | { error: string } {
+  const ranges: PageRange[] = []
   for (const part of text.split(',')) {
     const match = /^\s*(\d+)\s*(?:[-–]\s*(\d+)\s*)?$/.exec(part)
     if (!match) return { error: 'Escribe páginas como 1,5-8.' }
@@ -11,14 +13,24 @@ export function parsePages(text: string, pageCount: number): { pages: number[] }
     if (missing !== undefined) {
       return { error: `La página ${missing} no existe. El documento tiene ${pageCount}.` }
     }
-    for (let page = first; page <= last; page++) pages.add(page)
+    ranges.push([first, last])
   }
-  return { pages: [...pages] }
+  return { ranges }
+}
+
+export function pagesIn([first, last]: PageRange): number[] {
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i)
+}
+
+/** Como `parseRanges`, pero devuelve las páginas una a una, sin repetir y en el orden escrito. */
+export function parsePages(text: string, pageCount: number): { pages: number[] } | { error: string } {
+  const read = parseRanges(text, pageCount)
+  return 'error' in read ? read : { pages: [...new Set(read.ranges.flatMap(pagesIn))] }
 }
 
 /** Escribe las páginas de forma que `parsePages` las lea en el mismo orden. */
 export function formatPages(pages: number[]): string {
-  const ranges: [number, number][] = []
+  const ranges: PageRange[] = []
   for (const page of pages) {
     const last = ranges.at(-1)
     if (last && page === last[1] + 1) last[1] = page

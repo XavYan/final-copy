@@ -29,7 +29,8 @@ export async function appendPages(
   indices: number[] = source.getPageIndices(),
 ): Promise<PDFPage[]> {
   await source.flush()
-  detachPages(source)
+  if (!detached.has(source)) detachPages(source)
+  detached.add(source)
   const seen = new Set<PDFObject>()
   for (const index of new Set(indices)) trimResources(source.getPage(index).node, seen)
   const copier = PDFObjectCopier.for(source.context, target.context)
@@ -54,7 +55,10 @@ export function hasOutline(doc: PDFDocument): boolean {
 /** Acciones que no llevan dentro referencias a otras páginas del documento. */
 const safeActions = ['GoTo', 'GoToR', 'URI', 'Launch', 'Named'].map(name)
 
-/** Deja cada enlace con el número de su página en lugar de una referencia. Se puede repetir. */
+/** Documentos ya preparados, porque de uno se pueden copiar páginas muchas veces. */
+const detached = new WeakSet<PDFDocument>()
+
+/** Deja cada enlace con el número de su página en lugar de una referencia. */
 function detachPages(doc: PDFDocument): void {
   const pageNumbers = new Map(doc.getPages().map((page, i) => [page.ref, i]))
   const named = namedDestinations(doc)

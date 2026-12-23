@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { formatPages, parsePages } from '../core/pageRanges'
+import { TextField } from './TextField'
 
 interface Props {
   label: string
@@ -23,23 +24,5 @@ export function PagesField({ label, pageCount, pages, error, onChange }: Props) 
     onChange(result, 'error' in read ? read.error : undefined)
   }
 
-  return (
-    <div>
-      <label class="field">
-        {label}
-        <input
-          type="text"
-          autocomplete="off"
-          placeholder="1,5-8"
-          value={text}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? 'paginas-error' : undefined}
-          onInput={(event) => type(event.currentTarget.value)}
-        />
-      </label>
-      <p id="paginas-error" class="field-error" role="alert">
-        {error}
-      </p>
-    </div>
-  )
+  return <TextField label={label} placeholder="1,5-8" value={text} error={error} onInput={type} />
 }

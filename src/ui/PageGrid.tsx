@@ -59,6 +59,36 @@ export function PageGrid({ items, mark, onToggle, onRange }: Props) {
   )
 }
 
+interface PlanProps {
+  file: InputFile
+  /** Las páginas de cada PDF que saldrá. */
+  groups: number[][]
+}
+
+/** Enseña en qué PDF acabará cada página, sin poder tocarlas. */
+export function PlanGrid({ file, groups }: PlanProps) {
+  const docs = useRenderDocs([file])
+  const places = new Map<number, number[]>()
+  groups.forEach((pages, i) => pages.forEach((page) => places.set(page, [...(places.get(page) ?? []), i + 1])))
+
+  return (
+    <ul class="pages plan">
+      {Array.from({ length: file.pageCount! }, (_, i) => i + 1).map((page) => {
+        const own = places.get(page)
+        return (
+          <li key={page} data-group={own && (own[0]! % 2 === 1 ? 'odd' : 'even')}>
+            <Thumbnail item={{ key: String(page), file, page, rotate: 0 }} docs={docs} />
+            <p class="page-number">
+              {page}
+              {own && groups.length > 1 && <span class="source">PDF {own.join(', ')}</span>}
+            </p>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 interface SortableProps {
   files: InputFile[]
   items: Omit<PageItem, 'selected'>[]

@@ -22,10 +22,6 @@ export function Options({ files, value: { turns }, onChange, onFiles, onPick }: 
   const [announcer, say] = useAnnouncer()
   const desk = useRef<HTMLElement>(null)
   const sizesOf = (file: InputFile) => file.pageSizes!.map((size, i) => turned(size, base[file.id]?.[i] ?? 0))
-  const change = (next: TurnOptions['turns']) => {
-    setChoice({ filter, base: next })
-    onChange({ turns: next })
-  }
   const count = files.flatMap(sizesOf).filter((size) => matches(size, filter)).length
   const several = files.length > 1
 
@@ -38,11 +34,45 @@ export function Options({ files, value: { turns }, onChange, onFiles, onPick }: 
   }
   const turnOne = (file: InputFile, index: number, delta: 90 | -90) => {
     const next = turns[file.id]!.map((turn, i) => (i === index ? (turn + delta + 360) % 360 : turn))
-    change({ ...turns, [file.id]: next })
+    // La página girada entra en el filtro, o sale, según se ve ahora. Las demás siguen como estaban.
+    const before = base[file.id] ?? next.map(() => 0)
+    setChoice({ filter, base: { ...base, [file.id]: before.map((turn, i) => (i === index ? next[i]! : turn)) } })
+    onChange({ turns: { ...turns, [file.id]: next } })
   }
 
   return (
     <>
+      <section class="side" aria-label="Ajustes">
+        <fieldset class="choices">
+          <legend>Páginas que se giran</legend>
+          {filters.map(([id, label]) => (
+            <label key={id}>
+              <input type="radio" name="filtro" checked={filter === id} onChange={() => setChoice({ filter: id, base: turns })} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        {count === 0 && <p>No hay páginas {filter}.</p>}
+        <div class="pair">
+          <button type="button" class="secondary" aria-label="Girar a la izquierda" disabled={count === 0} onClick={() => turnAll(-90)}>
+            <Icon path={icons.turnLeft} size={20} />
+            Izquierda
+          </button>
+          <button type="button" class="secondary" aria-label="Girar a la derecha" disabled={count === 0} onClick={() => turnAll(90)}>
+            <Icon path={icons.turnRight} size={20} />
+            Derecha
+          </button>
+        </div>
+        {announcer}
+        <button type="button" class="secondary" onClick={onPick}>
+          Añadir otro PDF
+        </button>
+        <ResetButton onReset={() => {
+            const initial = rotarPdf.defaults(files)
+            setChoice({ filter, base: initial.turns })
+            onChange(initial)
+          }} />
+      </section>
       <section class="desk" ref={desk} tabIndex={-1} aria-label="Páginas">
         {files.map((file) => (
           <div class="turn-file" key={file.id}>
@@ -73,33 +103,6 @@ export function Options({ files, value: { turns }, onChange, onFiles, onPick }: 
             />
           </div>
         ))}
-      </section>
-      <section class="side" aria-label="Ajustes">
-        <fieldset class="choices">
-          <legend>Páginas que se giran</legend>
-          {filters.map(([id, label]) => (
-            <label key={id}>
-              <input type="radio" name="filtro" checked={filter === id} onChange={() => setChoice({ filter: id, base: turns })} />
-              {label}
-            </label>
-          ))}
-        </fieldset>
-        {count === 0 && <p>No hay páginas {filter}.</p>}
-        <div class="pair">
-          <button type="button" class="secondary" aria-label="Girar a la izquierda" disabled={count === 0} onClick={() => turnAll(-90)}>
-            <Icon path={icons.turnLeft} size={20} />
-            Izquierda
-          </button>
-          <button type="button" class="secondary" aria-label="Girar a la derecha" disabled={count === 0} onClick={() => turnAll(90)}>
-            <Icon path={icons.turnRight} size={20} />
-            Derecha
-          </button>
-        </div>
-        {announcer}
-        <button type="button" class="secondary" onClick={onPick}>
-          Añadir otro PDF
-        </button>
-        <ResetButton onReset={() => change(rotarPdf.defaults(files).turns)} />
       </section>
     </>
   )
