@@ -310,3 +310,33 @@ test('si falta el trozo con el último guardado, dice que pueden faltar los últ
   const cutOff = twice.slice(0, once.length) + twice.slice(index)
   expect(await repair(bytesOf(cutOff))).toMatchObject({ damaged: true, unfinished: true })
 })
+
+test('un corte a mitad del último guardado se nota aunque empiece con un comentario', async () => {
+  const doc = await PDFDocument.load(await makePdf({ pages: 1, formValue: 'primero' }), { forIncrementalUpdate: true })
+  const field = doc.getForm().getTextField('campo')
+  doc.context.snapshot!.markObjForSave(field.acroField.dict)
+  field.setText('segundo')
+  const text = latin1(await doc.save({ useObjectStreams: false }))
+  const end = text.indexOf('%%EOF') + 5
+  const bytes = bytesOf(`${text.slice(0, end)}\n% Escrito por otro programa\n${text.slice(end).trimStart().slice(0, 30)}`)
+  await expect(openPdf(file(bytes))).rejects.toMatchObject({ code: 'danado' })
+  expect(await repair(bytes)).toMatchObject({ damaged: true, unfinished: true })
+})
+
+test('si un hueco se lleva el índice de un guardado anterior, avisa', async () => {
+  const save = async (bytes: Uint8Array, value: string) => {
+    const doc = await PDFDocument.load(bytes, { forIncrementalUpdate: true })
+    const field = doc.getForm().getTextField('campo')
+    doc.context.snapshot!.markObjForSave(field.acroField.dict)
+    field.setText(value)
+    return latin1(await doc.save({ useObjectStreams: false }))
+  }
+  const blank = await PDFDocument.load(await makePdf({ pages: 1, formValue: 'sin rellenar' }))
+  const once = await save(await blank.save({ useObjectStreams: false }), 'primero')
+  const twice = await save(bytesOf(once), 'segundo')
+  const from = once.lastIndexOf('xref', once.lastIndexOf('startxref') - 1)
+  const to = once.length + 40
+  for (const hole of ['', '\0'.repeat(to - from)]) {
+    expect(await repair(bytesOf(twice.slice(0, from) + hole + twice.slice(to)))).toMatchObject({ damaged: true, unfinished: true })
+  }
+})

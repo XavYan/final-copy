@@ -2,7 +2,7 @@ import { type PDFContext, PDFArray, PDFDict, PDFDocument, PDFInvalidObject, type
 import { bytesOf, latin1 } from './bytes'
 import { AppError, isMemoryError } from './errors'
 import { arrayAt, dictAt, isWidget, name, valuesOf } from './objects'
-import { lastIndexOf, load, openPdf, removeOldXref } from './pdf'
+import { lastIndexOf, load, openPdf, removeOldXref, startsObject } from './pdf'
 import { traceOf } from './reader'
 import { readStream } from './streams'
 import type { InputFile } from './types'
@@ -26,7 +26,7 @@ export interface Repair {
 export async function repairPdf(file: InputFile): Promise<Repair> {
   if (!hasObjects(file.bytes)) throw new AppError('irreparable')
   const intact = await openIfIntact(file)
-  const unfinished = !intact && isUnfinished(file.bytes)
+  const unfinished = isUnfinished(file.bytes)
   const doc = intact ?? (await openBroken(file, unfinished))
   const goodIndex = hasGoodIndex(file.bytes) && !traceOf(doc.context).brokenIndex
   if (!goodIndex) findInfo(doc)
@@ -36,8 +36,8 @@ export async function repairPdf(file: InputFile): Promise<Repair> {
   const { pages, expected, unsorted } = collectPages(doc, lost)
   const states = pages.map((page) => stateOf(page, lost))
   const incomplete = states.flatMap((state, i) => (state === 'entera' ? [] : [i + 1]))
-  if (intact && !outside && !unsorted && incomplete.length === 0 && goodIndex && !shifted && !lostIndex) {
-    return { doc, expected: doc.getPageCount(), incomplete, damaged: false, outside, unfinished, unsorted: false }
+  if (intact && !outside && !unsorted && incomplete.length === 0 && goodIndex && !shifted && !lostIndex && !unfinished) {
+    return { doc, expected: doc.getPageCount(), incomplete, damaged: false, outside, unfinished: false, unsorted: false }
   }
 
   // Si casi ninguna se lee, lo demás es casualidad: el archivo estaba cifrado y se ha perdido la clave.
@@ -66,7 +66,10 @@ function hasObjects(bytes: Uint8Array): boolean {
 /** Detrás de la última marca de fin puede quedar una ampliación del documento a medias. */
 function isUnfinished(bytes: Uint8Array): boolean {
   const end = lastIndexOf(bytes, '%%EOF')
-  return end >= 0 && hasObjects(bytes.subarray(end))
+  if (end < 0) return false
+  const tail = bytes.subarray(end + 5)
+  // También puede quedar solo su comentario, sin acabar la línea.
+  return startsObject.test(latin1(tail.subarray(0, 1000))) || /^\s*%[^\r\n]*$/.test(latin1(tail.subarray(0, 1000))) || hasObjects(tail)
 }
 
 async function openIfIntact(file: InputFile): Promise<PDFDocument | undefined> {
@@ -150,15 +153,43 @@ function isEncrypted({ context }: PDFDocument): boolean {
   })
 }
 
+/** Si alguno de los índices anteriores no está donde dice el siguiente. Con él se pierde qué se cambió en ese guardado. */
+function lacksPrevious(bytes: Uint8Array, shift: number): boolean {
+  let index = findIndex(bytes) ?? findIndex(bytes, startxref(bytes) + shift)
+  const seen = new Set<number>()
+  while (index && !seen.has(index.offset)) {
+    seen.add(index.offset)
+    const at = index.base + index.offset
+    const end = indexOf(bytes, index.packed ? 'stream' : 'startxref', at)
+    const text = latin1(bytes.subarray(at, end < 0 ? at + 1000 : end))
+    if (index.packed && !/\/XRef\b/.test(text)) return true
+    const dict = index.packed ? text : (text.split('trailer')[1] ?? '')
+    // Un índice doble tiene además otro comprimido.
+    const [previous, twin] = ['Prev', 'XRefStm'].map((key) => Number(new RegExp(`/${key}\\s+(\\d+)`).exec(dict)?.[1] ?? 0))
+    const find = (offset: number) => findIndex(bytes, offset) ?? findIndex(bytes, offset + shift)
+    if (twin! > 0 && !find(twin!)) return true
+    if (!(previous! > 0)) return false
+    index = find(previous!)
+  }
+  // Si uno remite a sí mismo, es que se ha juntado el principio de un índice con el final de otro.
+  return seen.size > 0
+}
+
+function indexOf(bytes: Uint8Array, text: string, from: number): number {
+  const codes = bytesOf(text)
+  let at = bytes.indexOf(codes[0]!, from)
+  while (at >= 0 && !codes.every((code, i) => bytes[at + i] === code)) at = bytes.indexOf(codes[0]!, at + 1)
+  return at
+}
+
 /** Dónde dice el final del archivo que está el índice. */
 function startxref(bytes: Uint8Array): number {
   const end = Math.max(lastIndexOf(bytes, 'startxref'), 0)
   return Number(/^startxref\s+(\d+)/.exec(latin1(bytes.subarray(end, end + 40)))?.[1])
 }
 
-/** Dónde empieza el último índice, si está donde dice el final del archivo. */
-function findIndex(bytes: Uint8Array): { base: number; offset: number; packed: boolean } | null {
-  const offset = startxref(bytes)
+/** Dónde empieza el último índice, si está donde dice el final del archivo, o el que esté en ese otro sitio. */
+function findIndex(bytes: Uint8Array, offset = startxref(bytes)): { base: number; offset: number; packed: boolean } | null {
   if (!(offset > 0)) return null
   // Si hay algo delante de la cabecera, hay quien cuenta desde ella.
   for (const base of [0, Math.max(latin1(bytes.subarray(0, 1024)).indexOf('%PDF-'), 0)]) {
@@ -242,15 +273,16 @@ function suspectMisplaced({ context }: PDFDocument, bytes: Uint8Array): { shifte
     else if (isMisplaced(found, place)) misplaced.push(ref)
     else if (offset !== undefined) still.push({ ref, place })
   }
-  // Si son muchas, lo que está mal es el índice.
-  if (misplaced.length * 2 < located) misplaced.forEach((ref) => suspects.add(ref))
+  // Si son muchas, puede ser el índice lo que está mal, salvo que acierte su propio sitio y el de algún objeto.
+  const reliable = !brokenIndex && still.length > 0 && (from < Infinity || (shift === 0 && !lostIndex))
+  if (reliable || misplaced.length * 2 < located) misplaced.forEach((ref) => suspects.add(ref))
   const shifted = from < Infinity
   // Los bytes que faltan o sobran son del último que sigue en su sitio.
   const hurt = still.filter(({ place }) => shifted && place < from).reduce((last, next) => (next.place > last.place ? next : last), { ref: undefined, place: -1 } as { ref?: PDFRef; place: number })
   const object = hurt.ref && context.lookup(hurt.ref)
   if (hurt.ref && !(object instanceof PDFRawStream && readStream(object).verified)) suspects.add(hurt.ref)
   // Si falta un trozo y nada se ha movido, el trozo acaba en el índice, y se puede haber llevado un guardado entero.
-  return { shifted, lostIndex: lostIndex || (shift < -100 && !shifted) }
+  return { shifted, lostIndex: lostIndex || (shift < -100 && !shifted) || lacksPrevious(bytes, shift) }
 }
 
 /** Cuánto se ha movido el final del archivo porque antes le faltan o le sobran bytes. */
@@ -437,7 +469,7 @@ function stateOf({ ref, dict: page }: FoundPage, lost: LossFinder): 'entera' | '
   const images = drawings instanceof PDFDict ? (dictAt(drawings, 'XObject')?.values() ?? []) : []
   const notes = page.lookup(name('Annots'))
   const lostNote = notes instanceof PDFArray
-    ? notes.asArray().some((note, i) => lost.itself(note) || (notes.lookup(i) instanceof PDFDict && lost.within(dictOf(notes, i).get(name('AP')))))
+    ? notes.asArray().some((note, i) => lost.itself(note) || (notes.lookup(i) instanceof PDFDict && (lost.within(dictOf(notes, i).get(name('AP'))) || lost.itself(dictOf(notes, i).get(name('Parent'))))))
     : lost.itself(page.get(name('Annots')))
   // Toda página cuelga de otro objeto. Si no lo dice, le falta un trozo.
   const torn = lost.itself(ref) || (lost.damaged && !page.has(name('Parent'))) || (resources.lost && page.has(name('Contents')))
