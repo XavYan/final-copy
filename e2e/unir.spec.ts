@@ -214,7 +214,10 @@ test('con el tabulador, ningún botón queda tapado por el botón fijo', async (
   await page.reload()
   await choose(page, ...(await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map((n) => pdf(`${n}.pdf`, 1)))))
   await expect(names(page)).toHaveCount(8)
+  // Mientras se abren, la lista no admite el foco.
+  await expect(join(page)).toBeEnabled()
   await page.getByRole('button', { name: 'Bajar 1.pdf' }).focus()
+  await expect(page.getByRole('button', { name: 'Bajar 1.pdf' })).toBeFocused()
   for (let i = 0; i < 20; i++) {
     const hidden = await page.evaluate(() => {
       const focused = document.activeElement!.getBoundingClientRect()
