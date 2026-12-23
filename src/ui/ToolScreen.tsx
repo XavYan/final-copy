@@ -69,7 +69,7 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
     // Si uno no se puede abrir, su sitio queda para el siguiente.
     while (tried < incoming.length && opened.length < room) {
       const item = incoming[tried++]!
-      setOpening(incoming.length === 1 ? `Abriendo ${item.name}` : `Abriendo ${tried} de ${incoming.length}`)
+      setOpening(incoming.length === 1 ? `Abriendo ${item.name}` : `Abriendo ${tried} de ${Math.min(incoming.length, tried + room - opened.length - 1)}`)
       try {
         const ask = (fileName: string, wrong: boolean) =>
           new Promise<string | null>((resolve) => {
@@ -95,7 +95,7 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
       problems.push(
         single
           ? `Esta herramienta trabaja con un solo archivo. Se ha abierto ${opened[0]!.name}.`
-          : `Caben ${tool.maxFiles} archivos como máximo. No se han añadido los últimos ${left}.`,
+          : `Caben ${tool.maxFiles} archivos como máximo. ${left === 1 ? 'No se ha añadido el último' : `No se han añadido los últimos ${left}`}.`,
       )
       if (brought) problems.push('Los demás siguen esperando en la portada.')
     }
@@ -204,7 +204,8 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
             url={phase.url}
             onContinue={() => {
               // Los que aún esperaban siguen detrás del resultado.
-              session.carry([...phase.result.files, ...session.waiting()])
+              const { files: made } = phase.result
+              session.carry([...made, ...session.waiting().filter((file) => !made.includes(file))])
               location.hash = '#/'
             }}
             onRestart={() => {

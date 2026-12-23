@@ -229,7 +229,7 @@ test('con el tabulador, ningún botón queda tapado por el botón fijo', async (
 test('sigue con otra herramienta sin volver a cargar el resultado', async ({ page }) => {
   await choose(page, await pdf('a.pdf', 1), await pdf('b.pdf', 1))
   await runAndDownload(page, join(page))
-  await page.getByRole('button', { name: 'Seguir con otra herramienta' }).click()
+  await page.getByRole('button', { name: 'Seguir con otra herramienta' }).dblclick()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('¿Qué quieres hacer con unido.pdf?')
   // Salir antes de que se abra no lo pierde.
   await page.evaluate(() => {
