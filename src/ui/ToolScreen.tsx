@@ -124,6 +124,14 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
         progress: (done, total) => setPhase({ name: 'proceso', done, total }),
       })
       const result = await running.current.result
+      if (result.files.length === 0 && result.warnings.length > 0) {
+        if (signal.aborted) return
+        // No es un fallo: sencillamente no había nada que entregar.
+        setPhase({ name: 'ajustes' })
+        setMessages(result.warnings)
+        focusAction.current = true
+        return
+      }
       const download = await toDownload(result)
       if (signal.aborted) return
       url.current = URL.createObjectURL(new Blob([download.bytes as BlobPart], { type: download.mime }))
@@ -141,7 +149,9 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
   }
 
   useEffect(() => {
-    if (focusAction.current) action.current?.focus()
+    // Si acaba enseguida, este efecto puede llegar tarde y ser aún el del proceso.
+    if (!focusAction.current || phase.name !== 'ajustes') return
+    action.current?.focus()
     focusAction.current = false
   }, [phase])
 

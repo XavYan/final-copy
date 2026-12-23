@@ -21,6 +21,12 @@ test('quita el relleno entre bloques de un JPG y la animación de un PNG', () =>
   expect(read(withChunk(png, 'acTL', new Uint8Array(8)), 'image/png').bytes).toEqual(png)
 })
 
+test('no guarda lo que va detrás de la imagen', () => {
+  const tail = withOrientation(plain, 3)
+  expect(read(Uint8Array.from([...plain, ...tail])).bytes).toEqual(plain)
+  expect(read(Uint8Array.from([0xff, 0xd8, 0, 0, ...plain.subarray(2)])).bytes).toEqual(plain)
+})
+
 test('no se fía de datos cortados o absurdos', () => {
   const turned = withOrientation(plain, 6)
   expect(read(withOrientation(plain, 9)).orientation).toBe(1)

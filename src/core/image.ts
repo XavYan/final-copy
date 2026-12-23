@@ -26,17 +26,30 @@ function plainJpeg(bytes: Uint8Array): PlainImage {
   const parts = [bytes.subarray(0, 2)]
   let orientation = 1
   for (let at = 2; ; ) {
-    if (view.getUint8(at) !== 0xff) throw new Error('JPG sin sentido')
     // Entre bloques puede haber relleno.
-    while (view.getUint8(at + 1) === 0xff) at++
+    while (view.getUint8(at) !== 0xff || view.getUint8(at + 1) === 0xff) at++
     const marker = view.getUint8(at + 1)
-    if (marker === 0xda) return { bytes: join([...parts, bytes.subarray(at)]), orientation }
+    if (marker === 0xda) return { bytes: join([...parts, bytes.subarray(at, endOfJpeg(bytes, at))]), orientation }
     const end = at + 2 + view.getUint16(at + 2)
     if (marker === 0xe1 && view.getUint32(at + 4) === 0x45786966) orientation = readOrientation(bytes.subarray(at + 10, end))
     // APP1 y APP13 llevan los datos de la foto. Los demás pueden hacer falta para los colores.
     if (marker !== 0xe1 && marker !== 0xed) parts.push(bytes.subarray(at, end))
     at = end
   }
+}
+
+/** Dónde acaba la imagen. Algunos móviles pegan detrás otra foto o un vídeo. */
+function endOfJpeg(bytes: Uint8Array, scan: number): number {
+  let at = scan
+  while ((at = bytes.indexOf(0xff, at)) >= 0) {
+    const marker = bytes[at + 1]
+    if (marker === 0xd9) return at + 2
+    // Cero y las marcas de reinicio son parte de los píxeles. Lo demás es un bloque con su longitud.
+    if (marker === 0xff) at += 1
+    else if (marker === undefined || marker === 0 || (marker >= 0xd0 && marker <= 0xd7)) at += 2
+    else at += 2 + (bytes[at + 2]! << 8) + bytes[at + 3]!
+  }
+  return bytes.length
 }
 
 const pngChunks = ['IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND']

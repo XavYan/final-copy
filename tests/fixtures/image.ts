@@ -1,5 +1,5 @@
 import { crc32 } from 'node:zlib'
-import { createCanvas } from '@napi-rs/canvas'
+import { createCanvas, loadImage } from '@napi-rs/canvas'
 
 /**
  * Imagen con las esquinas de colores: roja arriba a la izquierda, verde arriba a
@@ -65,4 +65,20 @@ export function colorAt({ data, width, height }: Pixels, x: number, y: number): 
   if (g > 200 && r < 80) return 'verde'
   if (b > 200 && r < 80) return 'azul'
   return 'gris'
+}
+
+/** Ancho y alto de un JPG, leídos de su cabecera. */
+export function jpegSize(bytes: Uint8Array): [number, number] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  for (let at = 2; ; at += 2 + view.getUint16(at + 2)) {
+    const marker = view.getUint16(at)
+    if (marker >= 0xffc0 && marker <= 0xffc2) return [view.getUint16(at + 7), view.getUint16(at + 5)]
+  }
+}
+
+export async function pixelsOfImage(bytes: Uint8Array): Promise<Pixels> {
+  const image = await loadImage(Buffer.from(bytes))
+  const context = createCanvas(image.width, image.height).getContext('2d')
+  context.drawImage(image, 0, 0)
+  return context.getImageData(0, 0, image.width, image.height)
 }
