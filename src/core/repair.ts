@@ -1,8 +1,9 @@
-import { PDFArray, PDFDict, PDFDocument, PDFInvalidObject, PDFNumber, type PDFObject, PDFRawStream, PDFRef, PDFWriter } from '@cantoo/pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFInvalidObject, type PDFName, PDFNumber, type PDFObject, PDFRawStream, PDFRef, PDFStream, PDFWriter } from '@cantoo/pdf-lib'
 import { bytesOf, latin1 } from './bytes'
 import { AppError, isMemoryError } from './errors'
 import { arrayAt, dictAt, isWidget, name, valuesOf } from './objects'
 import { lastIndexOf, load, openPdf, removeOldXref } from './pdf'
+import { traceOf } from './reader'
 import { readStream } from './streams'
 import type { InputFile } from './types'
 
@@ -13,20 +14,29 @@ export interface Repair {
   /** Páginas del resultado a las que les falta algo, desde 1. */
   incomplete: number[]
   damaged: boolean
+  /** Falta algo que no es de ninguna página, como el índice o los adjuntos. */
+  outside: boolean
+  /** El archivo se corta en mitad de los últimos cambios. */
+  unfinished: boolean
+  /** No se sabe en qué orden iban todas las páginas. */
+  unsorted: boolean
 }
 
 /** Rehace un PDF con todo lo que se puede leer de él. Falla con `irreparable` si no queda ninguna página. */
 export async function repairPdf(file: InputFile): Promise<Repair> {
+  if (!hasObjects(file.bytes)) throw new AppError('irreparable')
   const intact = await openIfIntact(file)
-  const doc = intact ?? (await openBroken(file))
-  const broken = mendStreams(doc, file.bytes)
-  const sound = intact !== undefined && hasGoodIndex(file.bytes)
-  if (sound && broken.size === 0) return { doc, expected: doc.getPageCount(), incomplete: [], damaged: false }
+  const unfinished = !intact && isUnfinished(file.bytes)
+  const doc = intact ?? (await openBroken(file, unfinished))
+  const lost = lossFinder(doc, mendStreams(doc, file.bytes), !intact)
+  const outside = lostOutside(doc, lost)
+  const { pages, expected, unsorted } = collectPages(doc)
+  const states = pages.map((page) => stateOf(page.dict, lost))
+  const incomplete = states.flatMap((state, i) => (state === 'entera' ? [] : [i + 1]))
+  if (intact && !outside && incomplete.length === 0 && hasGoodIndex(file.bytes)) {
+    return { doc, expected: doc.getPageCount(), incomplete, damaged: false, outside, unfinished, unsorted: false }
+  }
 
-  const { pages, expected } = collectPages(doc)
-  // En un PDF entero puede haber referencias a cosas que nunca existieron.
-  const isWhole = wholeness(doc, broken, !sound)
-  const states = pages.map((page) => stateOf(page.dict, isWhole))
   // Si casi ninguna se lee, lo demás es casualidad: el archivo estaba cifrado y se ha perdido la clave.
   const empty = states.filter((state) => state === 'vacia').length
   if (empty === pages.length || (empty * 2 > pages.length && !states.includes('entera'))) throw new AppError('irreparable')
@@ -34,9 +44,26 @@ export async function repairPdf(file: InputFile): Promise<Repair> {
   return {
     doc: await rewrite(doc),
     expected: expected === null ? null : Math.max(expected, pages.length),
-    incomplete: states.flatMap((state, i) => (state === 'entera' ? [] : [i + 1])),
+    incomplete,
     damaged: true,
+    outside,
+    unfinished,
+    unsorted,
   }
+}
+
+function hasObjects(bytes: Uint8Array): boolean {
+  const size = 1 << 20
+  for (let at = 0; at < bytes.length; at += size) {
+    if (/\d\s+\d+\s+obj\b/.test(latin1(bytes.subarray(at, at + size + 40)))) return true
+  }
+  return false
+}
+
+/** Detrás de la última marca de fin puede quedar una ampliación del documento a medias. */
+function isUnfinished(bytes: Uint8Array): boolean {
+  const end = lastIndexOf(bytes, '%%EOF')
+  return end >= 0 && hasObjects(bytes.subarray(end))
 }
 
 async function openIfIntact(file: InputFile): Promise<PDFDocument | undefined> {
@@ -48,16 +75,20 @@ async function openIfIntact(file: InputFile): Promise<PDFDocument | undefined> {
   }
 }
 
-async function openBroken(file: InputFile): Promise<PDFDocument> {
+async function openBroken(file: InputFile, unfinished: boolean): Promise<PDFDocument> {
   const bytes = withEnds(file.bytes)
   // El final suele quedar a medias, y pdf-lib no sigue si no entiende esa parte.
   const end = lastIndexOf(bytes, 'trailer')
-  const attempts = [() => bytes, () => bytes.slice(0, Math.max(end, 0)), () => withoutIndexes(bytes)]
-  for (const attempt of attempts) {
+  const attempts = [() => bytes]
+  if (end >= 0) attempts.push(() => bytes.slice(0, end))
+  if (lastIndexOf(bytes, 'xref') >= 0) attempts.push(() => withoutIndexes(bytes))
+  for (const [i, attempt] of attempts.entries()) {
     try {
       const doc = await load({ ...file, bytes: attempt() })
       if (!doc.context.isDecrypted && isEncrypted(doc)) break
       removeOldXref(doc)
+      // Sin el final no se sabe cuál es el catálogo bueno, pero siempre es el último.
+      if (unfinished || i > 0) useLastCatalog(doc)
       if (allPages(doc).length > 0) return doc
     } catch (error) {
       if (isMemoryError(error)) throw new AppError('memoria', { cause: error })
@@ -69,6 +100,13 @@ async function openBroken(file: InputFile): Promise<PDFDocument> {
     }
   }
   throw new AppError('irreparable')
+}
+
+function useLastCatalog({ context }: PDFDocument): void {
+  const { starts } = traceOf(context)
+  const catalogs = context.enumerateIndirectObjects().filter(([, object]) => object instanceof PDFDict && object.lookup(name('Type')) === name('Catalog'))
+  const [last] = catalogs.sort(([a], [b]) => (starts.get(b) ?? 0) - (starts.get(a) ?? 0))
+  if (last) context.trailerInfo.Root = last[0]
 }
 
 /** Pone una cabecera si falta, y cierra el último objeto por si el archivo está cortado por ahí. */
@@ -130,21 +168,22 @@ function mendStreams({ context }: PDFDocument, bytes: Uint8Array): Set<PDFObject
   const cut = lastIndexOf(bytes.subarray(-1024), '%%EOF') < 0
   for (const [ref, object] of context.enumerateIndirectObjects()) {
     if (!(object instanceof PDFRawStream) || object.dict.lookup(name('Type')) === name('ObjStm')) continue
-    const { data, filters, params, state } = readStream(object)
+    const { data, filters, params, pending, state } = readStream(object)
     // El contenido por el que se cortó el archivo termina igual que él.
-    const last = cut && state === 'entero' && object.contents.length > 0 && endsLike(object.contents, bytes)
+    const last = cut && state !== 'roto' && object.contents.length > 0 && endsLike(object.contents, bytes)
     if (state === 'entero' && !last) continue
     let mended = object
     if (state !== 'entero') {
       const packed = context.flateStream(data)
       const dict = object.dict.clone()
       dict.set(name('Filter'), context.obj([name('FlateDecode'), ...filters]))
-      if (params.some(Boolean)) dict.set(name('DecodeParms'), context.obj([null, ...params.map((value) => value ?? null)] as PDFObject[]))
+      const settings = [pending, ...params]
+      if (settings.some(Boolean)) dict.set(name('DecodeParms'), context.obj(settings.map((value) => value ?? null) as PDFObject[]))
       else dict.delete(name('DecodeParms'))
       mended = PDFRawStream.of(dict, packed.getContents())
       context.assign(ref, mended)
     }
-    if (state !== 'sinCierre') broken.add(mended)
+    if (state !== 'sinCierre' || last) broken.add(mended)
   }
   return broken
 }
@@ -165,43 +204,45 @@ const allPages = ({ context }: PDFDocument): FoundPage[] =>
   context.enumerateIndirectObjects().flatMap(([ref, dict]) => (isPage(dict) ? [{ ref, dict }] : []))
 
 /** Las páginas en su orden, aunque falten partes del árbol que las une. */
-function collectPages(doc: PDFDocument): { pages: FoundPage[]; expected: number | null } {
+function collectPages(doc: PDFDocument): { pages: FoundPage[]; expected: number | null; unsorted: boolean } {
   const { context } = doc
   const pages: FoundPage[] = []
   const seen = new Set<PDFObject>()
   let complete = true
+  let unsorted = false
   const nodes = context.enumerateIndirectObjects().flatMap(([ref, dict]) => {
     const type = dict instanceof PDFDict && dict.lookup(name('Type'))
     return dict instanceof PDFDict && (type === name('Page') || type === name('Pages')) ? [{ ref, dict }] : []
   })
-  const childrenOf = (parent: PDFObject) => nodes.filter(({ dict }) => dict.get(name('Parent')) === parent)
+  /** Las que no se sabe dónde iban, por número de objeto. */
+  const rescue = (found: FoundPage[]) => {
+    const fresh = found.filter(({ ref }) => !seen.has(ref))
+    if (fresh.length > 1 || (fresh.length > 0 && pages.length > 0)) unsorted = true
+    fresh.forEach(({ ref }) => visit(ref))
+  }
 
   const visit = (kid: PDFObject): void => {
-    if (seen.has(kid)) return
-    seen.add(kid)
     const node = context.lookup(kid)
-    if (!(node instanceof PDFDict)) {
-      // Falta una rama: sus hijas saben de dónde colgaban.
-      complete = false
-      childrenOf(kid).forEach(({ ref }) => visit(ref))
-      return
-    }
-    const kids = arrayAt(node, 'Kids')
+    const kids = node instanceof PDFDict ? arrayAt(node, 'Kids') : undefined
+    const branch = !(node instanceof PDFDict) || kids || node.lookup(name('Type')) === name('Pages')
+    // Una página puede estar repetida, pero una rama no.
+    if (branch && seen.has(kid)) return
+    seen.add(kid)
     if (kids) kids.asArray().forEach(visit)
-    else if (node.lookup(name('Type')) === name('Pages')) complete = false
-    else pages.push({ dict: node, ref: kid instanceof PDFRef ? kid : context.register(node) })
+    else if (branch) {
+      // Falta una rama o su lista: sus hijas saben de dónde colgaban.
+      complete = false
+      rescue(nodes.filter(({ dict }) => dict.get(name('Parent')) === kid))
+    } else pages.push({ dict: node as PDFDict, ref: kid instanceof PDFRef ? kid : context.register(node as PDFDict) })
   }
 
   const root = dictAt(catalogOf(doc), 'Pages')
   if (root) visit(catalogOf(doc)!.get(name('Pages'))!)
-  if (!root || !complete) {
-    // Las que se quitaron del documento a propósito tienen su rama entera, y no se recuperan.
-    const top = nodes.filter(({ dict }) => !(context.lookup(dict.get(name('Parent'))) instanceof PDFDict))
-    top.forEach(({ ref }) => visit(ref))
-  }
+  // Las que se quitaron del documento a propósito tienen su rama entera, y no se recuperan.
+  if (!root || !complete) rescue(nodes.filter(({ dict }) => !(context.lookup(dict.get(name('Parent'))) instanceof PDFDict)))
   const tops = root ? [root] : nodes.filter(({ dict }) => dict.lookup(name('Type')) === name('Pages') && !dict.has(name('Parent'))).map(({ dict }) => dict)
   const count = tops.length === 1 ? tops[0]!.lookup(name('Count')) : undefined
-  return { pages, expected: count instanceof PDFNumber && count.asNumber() > 0 ? count.asNumber() : null }
+  return { pages, expected: count instanceof PDFNumber && count.asNumber() > 0 ? count.asNumber() : null, unsorted }
 }
 
 function catalogOf({ context }: PDFDocument): PDFDict | undefined {
@@ -209,47 +250,76 @@ function catalogOf({ context }: PDFDocument): PDFDict | undefined {
   return catalog instanceof PDFDict ? catalog : undefined
 }
 
-/** Dice si a un objeto no le falta nada de lo que usa. */
-function wholeness({ context }: PDFDocument, broken: Set<PDFObject>, mustExist: boolean): (object: PDFObject | undefined) => boolean {
-  const known = new Map<PDFObject, boolean>()
-  const check = (object: PDFObject | undefined): boolean => {
-    if (object instanceof PDFRef) {
-      const before = known.get(object)
-      if (before !== undefined) return before
-      known.set(object, true)
-      const target = context.lookup(object)
-      const whole = target ? check(target) : !mustExist
-      known.set(object, whole)
-      return whole
-    }
-    if (!object) return true
-    if (object instanceof PDFInvalidObject || broken.has(object)) return false
-    return valuesOf(object).every(check)
-  }
-  return check
+interface LossFinder {
+  /** Si falta el objeto, o se ha leído mal. */
+  itself(object: PDFObject | undefined): boolean
+  /** Si le falta algo a él o a cualquier cosa que use. */
+  within(object: PDFObject | undefined): boolean
 }
 
-function stateOf(page: PDFDict, isWhole: (object: PDFObject | undefined) => boolean): 'entera' | 'incompleta' | 'vacia' {
-  // A un contenido sin su final solo le queda el diccionario.
-  const isStream = (object: PDFObject | undefined) => isWhole(object) && !(page.context.lookup(object) instanceof PDFDict)
+function lossFinder({ context }: PDFDocument, broken: Set<PDFObject>, damaged: boolean): LossFinder {
+  const { suspects, listed } = traceOf(context)
+  const whole = new Set<PDFObject>()
+  const itself = (object: PDFObject | undefined): boolean => {
+    if (!object) return false
+    const target = context.lookup(object)
+    // Un PDF sano puede hablar de algo que nunca existió, o que se borró. Los índices lo dicen.
+    if (!target) return object instanceof PDFRef && (listed.size === 0 || (listed.get(object) ?? damaged))
+    if (target instanceof PDFInvalidObject || broken.has(target)) return true
+    if (object instanceof PDFRef && suspects.has(object)) return true
+    // A un contenido sin su final solo le queda el diccionario. Los datos del cifrado también dicen su tamaño.
+    return object instanceof PDFRef && target instanceof PDFDict && target.has(name('Length')) && target.has(name('Filter')) && !target.has(name('V'))
+  }
+  const within = (start: PDFObject | undefined): boolean => {
+    if (!start) return false
+    const visited = new Set<PDFObject>()
+    const waiting = [start]
+    while (waiting.length > 0) {
+      const object = waiting.pop()!
+      if (whole.has(object) || visited.has(object)) continue
+      if (itself(object)) return true
+      visited.add(object)
+      const target = context.lookup(object)
+      // Las páginas se miran aparte.
+      if (target && !(target instanceof PDFDict && [name('Page'), name('Pages')].includes(target.lookup(name('Type')) as PDFName))) waiting.push(...valuesOf(target))
+    }
+    visited.forEach((object) => whole.add(object))
+    return false
+  }
+  return { itself, within }
+}
+
+/** Mira todo lo que no cuelga de las páginas: índice, adjuntos, formulario, etiquetas, título… */
+function lostOutside(doc: PDFDocument, lost: LossFinder): boolean {
+  const { Root, Info } = doc.context.trailerInfo
+  const catalog = catalogOf(doc)
+  if (!catalog || lost.itself(Root) || lost.within(Info)) return true
+  return catalog.entries().some(([key, value]) => key !== name('Pages') && lost.within(value))
+}
+
+function stateOf(page: PDFDict, lost: LossFinder): 'entera' | 'incompleta' | 'vacia' {
+  const lookup = (object: PDFObject | undefined) => page.context.lookup(object)
+  const lostStream = (object: PDFObject | undefined) => lost.within(object) || (lookup(object) !== undefined && !(lookup(object) instanceof PDFStream))
   const contents = page.lookup(name('Contents'))
   const parts = contents instanceof PDFArray ? contents.asArray() : [page.get(name('Contents'))]
-  if (page.has(name('Contents'))) {
+  const lostPart = parts.some(lostStream)
+  if (lostPart) {
     const readable = parts.some((part) => {
-      const stream = page.context.lookup(part)
+      const stream = lookup(part)
       return stream instanceof PDFRawStream && readStream(stream).data.length > 0
     })
-    // Un contenido vacío a propósito está entero.
-    if (!readable && !parts.every(isStream)) return 'vacia'
+    if (!readable) return 'vacia'
   }
   const resources = inherited(page, 'Resources')
-  const drawings = page.context.lookup(resources.value)
+  const drawings = lookup(resources.value)
   const images = drawings instanceof PDFDict ? (dictAt(drawings, 'XObject')?.values() ?? []) : []
   const notes = page.lookup(name('Annots'))
-  const looks = notes instanceof PDFArray ? notes.asArray().map((note, i) => (notes.lookup(i) instanceof PDFDict ? dictOf(notes, i).get(name('AP')) : note)) : [page.get(name('Annots'))]
-  const whole = [...parts, ...images].every(isStream) && [resources.value, ...looks].every(isWhole)
+  const lostNote = notes instanceof PDFArray
+    ? notes.asArray().some((note, i) => lost.itself(note) || (notes.lookup(i) instanceof PDFDict && lost.within(dictOf(notes, i).get(name('AP')))))
+    : lost.itself(page.get(name('Annots')))
   // Toda página cuelga de otro objeto. Si no lo dice, le falta un trozo.
-  return whole && page.has(name('Parent')) && !(resources.lost && page.has(name('Contents'))) ? 'entera' : 'incompleta'
+  const torn = !page.has(name('Parent')) || (resources.lost && page.has(name('Contents')))
+  return lostPart || images.some(lostStream) || lost.within(resources.value) || lostNote || torn ? 'incompleta' : 'entera'
 }
 
 const dictOf = (list: PDFArray, i: number) => list.lookup(i, PDFDict)

@@ -117,3 +117,77 @@ test('lo que no es un PDF no tiene arreglo, y no impide entregar los demás', as
   expect(files.map(({ name }) => name)).toEqual(['a_reparado.pdf'])
   expect(warnings[0]).toBe('basura.pdf no está en el resultado: no se ha podido recuperar ninguna página.')
 })
+
+const objectWith = (inside: string) => new RegExp(`\\d+ 0 obj\\n<<[^>]*${inside}[^>]*>>\\nendobj`)
+
+/** Dos páginas con índice, un enlace y una imagen restada fila a fila. */
+async function rich(): Promise<string> {
+  const doc = await PDFDocument.load(await sample())
+  const { context } = doc
+  const item = context.register(context.obj({ Title: PDFString.of('Capitulo'), Dest: [doc.getPage(1).ref, 'Fit'] }))
+  doc.catalog.set(PDFName.of('Outlines'), context.register(context.obj({ Type: 'Outlines', First: item, Last: item, Count: 1 })))
+  doc.getPage(1).node.set(PDFName.of('Annots'), context.obj([context.register(context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 9, 9] }))]))
+  const settings = { Predictor: 15, Colors: 1, BitsPerComponent: 8, Columns: 64 }
+  const rows = Uint8Array.from({ length: 65 * 64 }, (_, i) => (i % 65 === 0 ? 2 : i % 7))
+  const image = context.flateStream(rows, { Type: 'XObject', Subtype: 'Image', Width: 64, Height: 64, BitsPerComponent: 8, ColorSpace: 'DeviceGray', DecodeParms: settings })
+  doc.getPage(2).node.setXObject(PDFName.of('Foto'), context.register(image))
+  return latin1(await doc.save({ useObjectStreams: false }))
+}
+
+test('avisa de lo que se pierde aunque el archivo parezca entero', async () => {
+  const text = await rich()
+  const warningsOf = async (bytes: Uint8Array) => (await start(file(bytes, 'a.pdf'))).warnings
+  expect(await warningsOf(bytesOf(text))).toEqual(['No se han encontrado daños en a.pdf. Se ha reconstruido igualmente.'])
+  const outside = 'a.pdf puede haber perdido algo que no está en las páginas, como el índice, los adjuntos, el formulario o las etiquetas.'
+  // Un solo byte cambiado, un trozo a cero y el objeto entero borrado.
+  const damages = [
+    (found: string) => found.replace('<<', '(<'),
+    (found: string) => found.replace(/<<\n[^]{12}/, (part) => `<<\n${'\0'.repeat(part.length - 3)}`),
+    (found: string) => ' '.repeat(found.length),
+  ]
+  for (const damage of damages) {
+    const broken = (inside: string) => warningsOf(bytesOf(text.replace(objectWith(inside), damage)))
+    expect(await broken('/Title')).toEqual([outside])
+    expect(await broken('/Subtype /Link')).toEqual(['A la página 2 de a.pdf le falta contenido que no se ha podido recuperar.'])
+    expect(await broken('/BaseFont')).toEqual(['A las páginas 1-6 de a.pdf les falta contenido que no se ha podido recuperar.'])
+  }
+  const image = await repair(bytesOf(text.replace('/Predictor 15', '/Predictor (5').replace('/Subtype /Image', '/Subtype (Image')))
+  expect(image.incomplete).toEqual([3])
+})
+
+test('una imagen que solo se lee en parte sigue diciendo cómo van sus filas', async () => {
+  const text = await rich()
+  const at = text.indexOf('stream\n', text.indexOf('/Subtype /Image')) + 7
+  const { doc, incomplete } = await repair(bytesOf(`${text.slice(0, at + 40)}${'\xff'.repeat(4)}${text.slice(at + 44)}`))
+  expect(incomplete).toEqual([3])
+  expect(latin1(await savePdf(doc))).toContain('/Predictor 15')
+})
+
+test('un contenido vacío no es un daño, y una referencia a algo borrado tampoco', async () => {
+  const doc = await PDFDocument.create()
+  const page = doc.addPage()
+  page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream(new Uint8Array(), { Filter: 'FlateDecode' })))
+  page.node.set(PDFName.of('Annots'), doc.context.obj([doc.context.nextRef()]))
+  const bytes = await doc.save({ useObjectStreams: false })
+  expect(await repair(bytes)).toMatchObject({ damaged: false, incomplete: [], outside: false })
+  expect(await repair(mendable['startxref equivocado']!(bytes))).toMatchObject({ damaged: true, incomplete: [], outside: false })
+})
+
+test('dice que faltan los últimos cambios si el corte cae en ellos', async () => {
+  const later = `${latin1(plain)}\n900 0 obj\n<< /Nuevo true >>\nendobj\n901 0 obj\n<< /Cor`
+  expect((await start(file(bytesOf(later), 'a.pdf'))).warnings).toEqual(['a.pdf está cortado, y puede que falten sus últimos cambios.'])
+})
+
+test('no pierde las páginas repetidas, y dice cuándo no sabe el orden', async () => {
+  const doc = await PDFDocument.load(plain)
+  const kids = doc.catalog.Pages().Kids()
+  kids.push(kids.get(0))
+  doc.catalog.Pages().set(PDFName.of('Count'), doc.context.obj(7))
+  const bytes = await doc.save({ useObjectStreams: false })
+  const result = await repair(mendable['startxref equivocado']!(bytes))
+  expect(result.texts).toEqual([...pageTexts, 'Página 1'])
+  expect(result.unsorted).toBe(false)
+  const listless = await repair(bytesOf(latin1(plain).replace('/Kids', '/Kidz')))
+  expect(listless.texts).toEqual(pageTexts)
+  expect(listless.unsorted).toBe(true)
+})

@@ -1,4 +1,17 @@
-import { PDFArray, PDFDict, PDFHexString, PDFName, PDFParser, type PDFObject, PDFRawStream, PDFRef, PDFString } from '@cantoo/pdf-lib'
+import {
+  PDFArray,
+  type PDFContext,
+  type PDFCrossRefSection,
+  PDFDict,
+  PDFHexString,
+  PDFName,
+  type PDFObject,
+  PDFParser,
+  PDFRawStream,
+  PDFRef,
+  PDFString,
+  PDFXRefStreamParser,
+} from '@cantoo/pdf-lib'
 import { AppError } from './errors'
 import { dictAt, name, toHex } from './objects'
 
@@ -27,6 +40,28 @@ type Cipher = { decryptBlock(data: Uint8Array, finalize: boolean): Uint8Array }
 /** Lo que pdf-lib no declara de su descifrado. */
 type Transform = { StringCipherConstructor(): Cipher; StreamCipherConstructor(): Cipher }
 
+/** Lo que se vio al leer un archivo y pdf-lib no cuenta. Sirve para repararlo. */
+export interface Trace {
+  /** Dónde empieza la última versión de cada objeto. */
+  starts: Map<PDFRef, number>
+  /** Objetos que se han leído, pero que no acaban donde deben o tienen un trozo en blanco. */
+  suspects: Set<PDFRef>
+  /** Lo que dicen los índices del archivo: si cada objeto se usa o está borrado. */
+  listed: Map<PDFRef, boolean>
+}
+
+const traces = new WeakMap<PDFContext, Trace>()
+
+export const traceOf = (context: PDFContext): Trace => traces.get(context) ?? { starts: new Map(), suspects: new Set(), listed: new Map() }
+
+type Entries = { ref: PDFRef; deleted: boolean }[]
+/** Pasos de la lectura que pdf-lib no deja cambiar de otra forma. */
+type Steps = {
+  parseIndirectObject(): Promise<PDFRef>
+  maybeParseCrossRefSection(): PDFCrossRefSection | undefined
+  matchIndirectObjectHeader(): boolean
+}
+
 const endstream = Array.from('endstream', (char) => char.charCodeAt(0))
 
 class Reader extends PDFParser {
@@ -36,6 +71,38 @@ class Reader extends PDFParser {
   constructor(...args: Args) {
     super(...args)
     this.data = args[0]
+    this.keepTrace()
+  }
+
+  private keepTrace(): void {
+    const trace: Trace = { starts: new Map(), suspects: new Set(), listed: new Map() }
+    traces.set(this.context, trace)
+    const list = (entries: Entries) => entries.forEach(({ ref, deleted }) => trace.listed.set(ref, !deleted))
+    const steps = this as unknown as Steps
+    const { parseIndirectObject, maybeParseCrossRefSection, matchIndirectObjectHeader } = steps
+    steps.parseIndirectObject = async () => {
+      const start = this.bytes.offset()
+      const ref = await parseIndirectObject.call(this)
+      trace.starts.set(ref, start)
+      if (isWellFormed(this.data, start, this.bytes.offset())) trace.suspects.delete(ref)
+      else trace.suspects.add(ref)
+      const object = this.context.lookup(ref)
+      if (object instanceof PDFRawStream && object.dict.lookup(name('Type')) === name('XRef')) {
+        list(PDFXRefStreamParser.forStream(object).parseIntoContext())
+      }
+      return ref
+    }
+    // Entre objetos, pdf-lib lo prueba byte a byte con un error por cada fallo, y con basura no acaba nunca.
+    steps.matchIndirectObjectHeader = () => {
+      const at = this.bytes.offset()
+      const next = String.fromCharCode(...this.data.subarray(at, at + 40))
+      return /^\s*(\d+\s+\d+\s+obj|\d*\s*\d*\s*%)/.test(next) && matchIndirectObjectHeader.call(this)
+    }
+    steps.maybeParseCrossRefSection = () => {
+      const section = maybeParseCrossRefSection.call(this)
+      if (section) list((section as unknown as { subsections: Entries[] }).subsections.flat())
+      return section
+    }
   }
 
   private readonly data: Uint8Array
@@ -61,6 +128,20 @@ class Reader extends PDFParser {
     }
     return super.findEndOfStreamFallback(...args)
   }
+}
+
+/** Si un objeto acaba con `endobj`, o al menos donde empieza otra cosa, y sus datos no tienen un trozo borrado. */
+function isWellFormed(data: Uint8Array, start: number, end: number): boolean {
+  const text = (from: number, to: number) => String.fromCharCode(...data.subarray(Math.max(from, 0), to))
+  if (text(end - 6, end) !== 'endobj' && !/^\s*(\d+\s+\d+\s+obj\b|xref|trailer|startxref|%|$)/.test(text(end, end + 40))) return false
+  let zeros = 0
+  for (let at = start; at < end; at++) {
+    zeros = data[at] === 0 ? zeros + 1 : 0
+    if (zeros === 8) return false
+    // Dentro de un contenido puede haber cualquier cosa. Una «s» detrás de «>>» es la de `stream`.
+    if (data[at] === 0x73 && text(at, at + 6) === 'stream' && />>\s*$/.test(text(at - 8, at))) return true
+  }
+  return true
 }
 
 /** Los objetos que son solo un número, por su referencia. Va por trozos para no duplicar en memoria un archivo grande. */

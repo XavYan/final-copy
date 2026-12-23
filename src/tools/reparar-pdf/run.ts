@@ -29,7 +29,7 @@ export const run: Run<RepairOptions> = async (files, _options, ctx) => {
   return { files: outputs, zipName: 'reparados.zip', warnings }
 }
 
-function describe({ doc, expected, incomplete, damaged }: Repair, name: string): string[] {
+function describe({ doc, expected, incomplete, damaged, outside, unfinished, unsorted }: Repair, name: string): string[] {
   if (!damaged) return [`No se han encontrado daños en ${name}. Se ha reconstruido igualmente.`]
   const count = doc.getPageCount()
   const warnings: string[] = []
@@ -42,5 +42,8 @@ function describe({ doc, expected, incomplete, damaged }: Repair, name: string):
     const who = incomplete.length === 1 ? 'A la página' : 'A las páginas'
     warnings.push(`${who} ${formatPages(incomplete)} de ${name} ${incomplete.length === 1 ? 'le' : 'les'} falta contenido que no se ha podido recuperar.`)
   }
+  if (unsorted) warnings.push(`El orden de las páginas de ${name} puede no ser el original.`)
+  if (unfinished) warnings.push(`${name} está cortado, y puede que falten sus últimos cambios.`)
+  if (outside) warnings.push(`${name} puede haber perdido algo que no está en las páginas, como el índice, los adjuntos, el formulario o las etiquetas.`)
   return warnings
 }
