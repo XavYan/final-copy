@@ -9,6 +9,8 @@ export interface InputFile {
   bytes: Uint8Array
   password?: string
   pageCount?: number
+  /** Ancho y alto de cada página, tal como se ve. */
+  pageSizes?: [number, number][]
 }
 
 export interface OutputFile {

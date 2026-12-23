@@ -7,7 +7,9 @@ import {
   PDFDocument,
   PDFInvalidObject,
   PDFName,
+  PDFNumber,
   type PDFObject,
+  type PDFPage,
   PDFPageLeaf,
   PDFPageTree,
   PDFRawStream,
@@ -32,16 +34,44 @@ export async function openPdf(file: InputFile): Promise<PDFDocument> {
   }
 }
 
-export async function inspectPdf(file: InputFile): Promise<{ pageCount: number; needsPassword: boolean }> {
+export interface Inspection {
+  needsPassword: boolean
+  pageCount: number
+  /** Ancho y alto de cada página, tal como se ve. */
+  pageSizes: [number, number][]
+}
+
+export async function inspectPdf(file: InputFile): Promise<Inspection> {
   try {
     const doc = await openPdf(file)
-    return { pageCount: doc.getPageCount(), needsPassword: false }
+    const pageSizes = doc.getPages().map(visibleSize)
+    return { needsPassword: false, pageCount: pageSizes.length, pageSizes }
   } catch (error) {
     if (!file.password && error instanceof AppError && error.code === 'contrasena') {
-      return { pageCount: 0, needsPassword: true }
+      return { needsPassword: true, pageCount: 0, pageSizes: [] }
     }
     throw error
   }
+}
+
+/** Los grados que gira la página al verla: 0, 90, 180 o 270. */
+export function rotationOf(page: PDFPage): number {
+  const rotate = page.node.getInheritableAttribute(PDFName.of('Rotate'))
+  const value = rotate && page.doc.context.lookup(rotate)
+  const angle = value instanceof PDFNumber ? value.asNumber() : 0
+  return angle % 90 === 0 ? ((angle % 360) + 360) % 360 : 0
+}
+
+function visibleSize(page: PDFPage): [number, number] {
+  let size: [number, number]
+  try {
+    const { width, height } = page.getCropBox()
+    size = [width, height]
+  } catch {
+    // Sin medidas válidas, los lectores usan el tamaño carta.
+    size = [612, 792]
+  }
+  return rotationOf(page) % 180 === 0 ? size : [size[1], size[0]]
 }
 
 export function savePdf(doc: PDFDocument): Promise<Uint8Array> {

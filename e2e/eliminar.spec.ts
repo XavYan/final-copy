@@ -70,6 +70,17 @@ test('dibuja las páginas, también las de un PDF con contraseña', async ({ pag
   expect(dark).toBeGreaterThan(20)
 })
 
+test('las miniaturas caben en su hueco, también en pantallas muy nítidas', async ({ page }) => {
+  await open(page, 2)
+  await expect(page.locator('canvas[data-drawn]')).toHaveCount(2)
+  const [inner, outer] = await page.locator('.thumbnail').first().evaluate((box) => {
+    return [box.querySelector('canvas')!, box].map((el) => el.getBoundingClientRect().toJSON())
+  })
+  expect(outer.height).toBeCloseTo(outer.width, 0)
+  expect(inner.height).toBeCloseTo(outer.height, 0)
+  expect(inner.width).toBeCloseTo(outer.width * 0.75, 0)
+})
+
 test('con 300 páginas solo dibuja las cercanas a la pantalla', async ({ page, isMobile }) => {
   await open(page, 300)
   const canvases = page.locator('canvas')

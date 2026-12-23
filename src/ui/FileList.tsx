@@ -22,11 +22,7 @@ export function FileList({ files, onReorder, onRemove }: Props) {
     onRemove(files[index]!)
   })
 
-  /** Con dos archivos del mismo nombre, dice también cuál es. */
-  const label = (file: InputFile, i: number) => {
-    const repeated = files.some((other) => other !== file && other.name === file.name)
-    return repeated ? `${file.name}, archivo ${i + 1}` : file.name
-  }
+  const label = (file: InputFile) => nameAmong(files, file)
 
   return (
     <>
@@ -40,19 +36,19 @@ export function FileList({ files, onReorder, onRemove }: Props) {
               <strong>{file.name}</strong>
               <span>{describe(file)}</span>
             </p>
-            <button type="button" class="icon-button" disabled={i === 0} aria-label={`Subir ${label(file, i)}`} onClick={() => step(i, -1)}>
+            <button type="button" class="icon-button" disabled={i === 0} aria-label={`Subir ${label(file)}`} onClick={() => step(i, -1)}>
               <Icon path={icons.up} size={20} />
             </button>
             <button
               type="button"
               class="icon-button"
               disabled={i === files.length - 1}
-              aria-label={`Bajar ${label(file, i)}`}
+              aria-label={`Bajar ${label(file)}`}
               onClick={() => step(i, 1)}
             >
               <Icon path={icons.down} size={20} />
             </button>
-            <button type="button" class="icon-button" aria-label={`Quitar ${label(file, i)}`} onClick={() => remove(i)}>
+            <button type="button" class="icon-button" aria-label={`Quitar ${label(file)}`} onClick={() => remove(i)}>
               <Icon path={icons.remove} size={20} />
             </button>
           </li>
@@ -63,6 +59,12 @@ export function FileList({ files, onReorder, onRemove }: Props) {
       </p>
     </>
   )
+}
+
+/** El nombre de un archivo y, si hay otro que se llama igual, también cuál es. */
+export function nameAmong(files: InputFile[], file: InputFile): string {
+  const repeated = files.some((other) => other.id !== file.id && other.name === file.name)
+  return repeated ? `${file.name}, archivo ${files.findIndex(({ id }) => id === file.id) + 1}` : file.name
 }
 
 export function describe(file: InputFile): string {

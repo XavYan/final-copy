@@ -43,8 +43,8 @@ export async function openIncoming(
   for (;;) {
     let wrong = false
     try {
-      const { pageCount, needsPassword } = await inspectInWorker(file, signal)
-      if (!needsPassword) return { ...file, pageCount }
+      const { needsPassword, ...pages } = await inspectInWorker(file, signal)
+      if (!needsPassword) return { ...file, ...pages }
     } catch (error) {
       if (!(error instanceof AppError) || error.code !== 'contrasena') throw error
       wrong = true

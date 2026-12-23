@@ -576,15 +576,27 @@ h2:focus {
   opacity: 0.45;
 }
 
-.sortable li {
+.with-buttons li {
   display: grid;
   align-content: start;
   padding: 10px 6px 4px;
   border-radius: 6px;
+}
+
+.with-buttons li.none {
+  grid-column: 1 / -1;
+  padding: 0;
+}
+
+.with-buttons li[data-turned] {
+  background: var(--marker);
+}
+
+.sortable li:not(.none) {
   cursor: grab;
 }
 
-.sortable li:hover {
+.sortable li:not(.none):hover {
   background: var(--line);
 }
 
@@ -596,11 +608,11 @@ h2:focus {
   background: var(--marker);
 }
 
-.sortable .thumbnail {
+.with-buttons .thumbnail {
   margin-inline: 10px;
 }
 
-.sortable .page-number {
+.with-buttons .page-number {
   flex-wrap: wrap;
   column-gap: 6px;
 }
@@ -615,12 +627,66 @@ h2:focus {
   white-space: nowrap;
 }
 
+.turned {
+  font-weight: 400;
+}
+
+.turn-file + .turn-file {
+  margin-top: 28px;
+}
+
+.turn-file header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 1000px;
+  margin-bottom: 8px;
+}
+
+.choices {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  padding: 0;
+  font-weight: 700;
+}
+
+.choices label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.choices input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--petrol);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.pair .secondary {
+  padding-inline: 8px;
+}
+
 .page-buttons {
   display: flex;
   justify-content: center;
 }
 
 .thumbnail {
+  position: relative;
   display: grid;
   aspect-ratio: 1;
   place-items: center;
@@ -628,7 +694,9 @@ h2:focus {
 }
 
 .thumbnail canvas {
-  display: block;
+  position: absolute;
+  inset: 0;
+  margin: auto;
   max-width: 100%;
   max-height: 100%;
   background: #fff;
@@ -842,7 +910,7 @@ dialog h2 {
     padding: 8px 6px 4px;
   }
 
-  .pages.sortable {
+  .pages.with-buttons {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 8px;
   }

@@ -166,7 +166,7 @@ test('cancelar cuando ya ha terminado no cambia nada', async () => {
 test('cuenta las páginas en segundo plano', async () => {
   const { signal } = new AbortController()
   const pdf = file(await makePdf({ pages: 2 }))
-  expect(await inspectInWorker(pdf, signal)).toEqual({ pageCount: 2, needsPassword: false })
+  expect(await inspectInWorker(pdf, signal)).toMatchObject({ pageCount: 2, needsPassword: false })
   await expect(inspectInWorker({ ...pdf, bytes: Uint8Array.of(1) }, signal)).rejects.toMatchObject({ code: 'no-valido' })
   expect(workers.every((worker) => worker.terminated)).toBe(true)
 })

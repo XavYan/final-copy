@@ -45,10 +45,11 @@ test('se mueve arrastrando', async ({ page, isMobile }) => {
 
 test('se quitan páginas, se añade otro PDF y se restablece', async ({ page }) => {
   await open(page, 2)
-  await expect(button(page, 'Restablecer')).toBeDisabled()
   await button(page, 'Quitar la página 1').click()
   await expect(button(page, 'Quitar la página 2')).toBeFocused()
   await button(page, 'Quitar la página 2').click()
+  await expect(page.getByText('Has quitado todas las páginas.')).toBeInViewport()
+  await expect(page.locator('.pages')).toBeFocused()
   await expect(page.getByText('Deja al menos una página.')).toBeVisible()
   await expect(sort(page)).toBeDisabled()
   await button(page, 'Restablecer').click()
@@ -68,8 +69,17 @@ test('Restablecer recupera las páginas de todos los archivos', async ({ page })
   await button(page, 'Quitar la página 2 de informe.pdf').click()
   await button(page, 'Mover antes la página 1 de anexo.pdf').click()
   await expect(numbers(page)).toHaveText(['1anexo.pdf', '1informe.pdf'])
-  await button(page, 'Restablecer').click()
+  await button(page, 'Restablecer').focus()
+  await page.keyboard.press('Enter')
   await expect(numbers(page)).toHaveText(['1informe.pdf', '2informe.pdf', '1anexo.pdf'])
+  await expect(button(page, 'Restablecer')).toBeFocused()
+})
+
+test('distingue dos archivos que se llaman igual', async ({ page }) => {
+  await open(page, 1)
+  await choose(page, upload('informe.pdf', await makePdf({ pages: 1 })))
+  await button(page, 'Quitar la página 1 de informe.pdf, archivo 1').click()
+  await expect(items(page)).toHaveCount(1)
 })
 
 test('cabe en un móvil y es accesible', async ({ page }) => {

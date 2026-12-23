@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { RenderDoc } from '../core/render'
 import type { InputFile } from '../core/types'
+import { nameAmong } from './FileList'
 import { Icon, icons } from './Icon'
 import { useArrange, useReorder } from './useReorder'
 
@@ -58,17 +59,18 @@ export function PageGrid({ items, mark, onToggle, onRange }: Props) {
 }
 
 interface SortableProps {
+  files: InputFile[]
   items: Omit<PageItem, 'selected'>[]
   onMove(from: number, to: number): void
   onRemove(index: number): void
 }
 
 /** Páginas que se ordenan arrastrando o con los botones de cada una. */
-export function SortableGrid({ items, onMove, onRemove }: SortableProps) {
+export function SortableGrid({ files, items, onMove, onRemove }: SortableProps) {
   const docs = useRenderDocs(items.map((item) => item.file))
   const [said, setSaid] = useState('')
   const several = new Set(items.map((item) => item.file.id)).size > 1
-  const label = (item: SortableProps['items'][number]) => `${item.page}${several ? ` de ${item.file.name}` : ''}`
+  const label = ({ page, file }: SortableProps['items'][number]) => (several ? `${page} de ${nameAmong(files, file)}` : `${page}`)
   const moveTo = (from: number, to: number) => {
     onMove(from, to)
     setSaid(`Página ${label(items[from]!)}, posición ${to + 1} de ${items.length}`)
@@ -81,13 +83,14 @@ export function SortableGrid({ items, onMove, onRemove }: SortableProps) {
 
   return (
     <>
-      <ul class="pages sortable" ref={list} tabIndex={-1}>
+      <ul class="pages with-buttons sortable" aria-label="Páginas" ref={list} tabIndex={-1}>
+        {items.length === 0 && <li class="none">Has quitado todas las páginas.</li>}
         {items.map((item, i) => (
           <li key={item.key} data-key={item.key} {...drag(i)}>
             <Thumbnail item={item} docs={docs} />
             <p class="page-number">
               {item.page}
-              {several && <span class="source">{item.file.name}</span>}
+              {several && <span class="source">{nameAmong(files, item.file)}</span>}
             </p>
             <div class="page-buttons">
               <button type="button" class="icon-button" disabled={i === 0} aria-label={`Mover antes la página ${label(item)}`} onClick={() => step(i, -1)}>
@@ -105,6 +108,59 @@ export function SortableGrid({ items, onMove, onRemove }: SortableProps) {
               <button type="button" class="icon-button" aria-label={`Quitar la página ${label(item)}`} onClick={() => remove(i)}>
                 <Icon path={icons.remove} size={20} />
               </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p class="hidden-text" role="status">
+        {said}
+      </p>
+    </>
+  )
+}
+
+interface TurnProps {
+  /** Con varios archivos en pantalla, el nombre del suyo. */
+  fileName?: string
+  items: Omit<PageItem, 'selected'>[]
+  onTurn(index: number, delta: 90 | -90): void
+}
+
+/** Páginas que se giran una a una. */
+export function TurnGrid({ fileName, items, onTurn }: TurnProps) {
+  const docs = useRenderDocs(items.map((item) => item.file))
+  const [said, setSaid] = useState('')
+  const turns = [
+    [-90, 'izquierda', icons.turnLeft],
+    [90, 'derecha', icons.turnRight],
+  ] as const
+  const turn = (item: TurnProps['items'][number], index: number, delta: 90 | -90) => {
+    onTurn(index, delta)
+    setSaid(`Página ${item.page}, girada ${(item.rotate + delta + 360) % 360} grados`)
+  }
+
+  return (
+    <>
+      <ul class="pages with-buttons">
+        {items.map((item, i) => (
+          <li key={item.key} data-turned={item.rotate || undefined}>
+            <Thumbnail item={item} docs={docs} />
+            <p class="page-number">
+              {item.page}
+              {item.rotate !== 0 && <span class="turned">{item.rotate}°</span>}
+            </p>
+            <div class="page-buttons">
+              {turns.map(([delta, side, icon]) => (
+                <button
+                  key={side}
+                  type="button"
+                  class="icon-button"
+                  aria-label={`Girar a la ${side} la página ${item.page}${fileName ? ` de ${fileName}` : ''}`}
+                  onClick={() => turn(item, i, delta)}
+                >
+                  <Icon path={icon} size={20} />
+                </button>
+              ))}
             </div>
           </li>
         ))}

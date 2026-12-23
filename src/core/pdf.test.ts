@@ -1,24 +1,29 @@
 import { deflateSync } from 'node:zlib'
-import { decodePDFRawStream, type PDFArray, PDFDocument, PDFName, PDFRawStream } from '@cantoo/pdf-lib'
+import { decodePDFRawStream, type PDFArray, PDFDocument, PDFName, PDFNumber, PDFRawStream } from '@cantoo/pdf-lib'
 import { expect, test } from 'vitest'
 import { file, makePdf } from '../../tests/fixtures/make'
 import { isMemoryError, messageFor } from './errors'
 import { inspectPdf, openPdf, savePdf } from './pdf'
 
 test('cuenta las páginas de un PDF normal', async () => {
-  expect(await inspectPdf(file(await makePdf({ pages: 3 })))).toEqual({ pageCount: 3, needsPassword: false })
+  expect(await inspectPdf(file(await makePdf({ pages: 3 })))).toEqual({
+    needsPassword: false,
+    pageCount: 3,
+    pageSizes: [[300, 400], [300, 400], [300, 400]],
+  })
 })
 
 test('avisa de que hace falta la contraseña de apertura', async () => {
   expect(await inspectPdf(file(await makePdf({ pages: 1, userPassword: 'abc' })))).toEqual({
     pageCount: 0,
+    pageSizes: [],
     needsPassword: true,
   })
 })
 
 test('un PDF que solo tiene restricciones se abre sin pedir nada', async () => {
   const restringido = file(await makePdf({ pages: 2, ownerPassword: 'x' }))
-  expect(await inspectPdf(restringido)).toEqual({ pageCount: 2, needsPassword: false })
+  expect(await inspectPdf(restringido)).toMatchObject({ pageCount: 2, needsPassword: false })
   expect((await openPdf({ ...restringido, password: 'da igual' })).getPageCount()).toBe(2)
 })
 
@@ -27,7 +32,7 @@ test('distingue la contraseña correcta de la incorrecta', async () => {
   await expect(openPdf(protegido)).rejects.toMatchObject({ code: 'contrasena' })
   await expect(openPdf({ ...protegido, password: 'mala' })).rejects.toMatchObject({ code: 'contrasena' })
   await expect(inspectPdf({ ...protegido, password: 'mala' })).rejects.toMatchObject({ code: 'contrasena' })
-  expect(await inspectPdf({ ...protegido, password: 'abc' })).toEqual({ pageCount: 2, needsPassword: false })
+  expect(await inspectPdf({ ...protegido, password: 'abc' })).toMatchObject({ pageCount: 2, needsPassword: false })
 })
 
 test.each([{ userPassword: 'abc' }, { ownerPassword: 'x' }])('lo guardado se abre sin contraseña: %o', async (claves) => {
@@ -172,4 +177,20 @@ test('reconoce los avisos de falta de memoria', () => {
 
 test('el error lleva un mensaje para la persona', async () => {
   await expect(openPdf(file(new Uint8Array()))).rejects.toThrow(messageFor('no-valido'))
+})
+
+test('da las medidas de cada página tal como se ve', async () => {
+  const visible = async (more: object, change = (_: PDFDocument) => {}) => {
+    const doc = await PDFDocument.load(await makePdf({ pages: 1, size: [595, 842], ...more }))
+    change(doc)
+    return (await inspectPdf(file(await doc.save()))).pageSizes
+  }
+  expect(await visible({})).toEqual([[595, 842]])
+  expect(await visible({ rotate: 90 })).toEqual([[842, 595]])
+  expect(await visible({ rotate: -90 })).toEqual([[842, 595]])
+  expect(await visible({ rotate: 180 })).toEqual([[595, 842]])
+  expect(await visible({}, (doc) => doc.getPage(0).setCropBox(0, 0, 500, 200))).toEqual([[500, 200]])
+  // El giro puede estar escrito para todo el documento, y las medidas pueden faltar.
+  expect(await visible({}, (doc) => doc.catalog.Pages().set(PDFName.of('Rotate'), PDFNumber.of(450)))).toEqual([[842, 595]])
+  expect(await visible({}, (doc) => doc.getPage(0).node.delete(PDFName.of('MediaBox')))).toEqual([[612, 792]])
 })

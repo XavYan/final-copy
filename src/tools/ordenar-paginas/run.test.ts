@@ -44,6 +44,11 @@ test('con un solo archivo se conservan sus campos, y con varios se avisa de que 
   expect(mixed.warnings).toEqual(['Los campos rellenables de ficha.pdf ahora son texto fijo.'])
 })
 
+test('no avisa de los campos si no están en las páginas elegidas', async () => {
+  const form = file(await makePdf({ pages: 2, formValue: 'Himar' }), 'ficha.pdf')
+  expect((await sort([form, b], [[b, 1], [form, 2]])).warnings).toEqual([])
+})
+
 test('pide dejar alguna página', () => {
   expect(ordenarPaginas.validate({ sequence: [] }, [a])).toBe('Deja al menos una página.')
   expect(ordenarPaginas.validate(ordenarPaginas.defaults([a]), [a])).toBeNull()

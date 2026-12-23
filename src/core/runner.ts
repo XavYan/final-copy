@@ -1,4 +1,5 @@
 import { AppError, type ErrorCode, toAppError } from './errors'
+import type { Inspection } from './pdf'
 import type { InputFile, ToolDef, ToolResult } from './types'
 
 export type WorkerRequest =
@@ -56,7 +57,7 @@ function runInWorker<O>(tool: ToolDef<O>, files: InputFile[], options: O, ctx: C
 export async function inspectInWorker(
   file: InputFile,
   signal: AbortSignal,
-): Promise<{ pageCount: number; needsPassword: boolean }> {
+): Promise<Inspection> {
   try {
     return await callWorker({ type: 'inspect', file }, { signal, progress() {} })
   } catch (error) {

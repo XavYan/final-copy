@@ -1,20 +1,18 @@
 import type { OptionsProps } from '../../core/types'
 import { SortableGrid } from '../../ui/PageGrid'
+import { ResetButton } from '../../ui/ResetButton'
 import { move } from '../../ui/useReorder'
 import { ordenarPaginas, type SortOptions } from './index'
 
 export function Options({ files, value, onChange, onPick }: OptionsProps<SortOptions>) {
   const { sequence } = value
   const change = (next: SortOptions['sequence']) => onChange({ ...value, sequence: next })
-  const initial = ordenarPaginas.defaults(files)
-  const untouched =
-    sequence.length === initial.sequence.length &&
-    sequence.every(({ fileId, page }, i) => fileId === initial.sequence[i]!.fileId && page === initial.sequence[i]!.page)
 
   return (
     <>
       <section class="desk" aria-label="Páginas">
         <SortableGrid
+          files={files}
           items={sequence.map(({ fileId, page }) => ({
             key: `${fileId}-${page}`,
             file: files.find((file) => file.id === fileId)!,
@@ -33,9 +31,7 @@ export function Options({ files, value, onChange, onPick }: OptionsProps<SortOpt
         <button type="button" class="secondary" onClick={onPick}>
           Añadir otro PDF
         </button>
-        <button type="button" class="secondary" disabled={untouched} onClick={() => onChange(initial)}>
-          Restablecer
-        </button>
+        <ResetButton onReset={() => onChange(ordenarPaginas.defaults(files))} />
       </section>
     </>
   )
