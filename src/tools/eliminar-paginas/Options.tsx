@@ -15,7 +15,7 @@ export function Options({ files, value, onChange, onPick }: OptionsProps<RemoveO
 
   return (
     <>
-      <section class="desk" aria-label="Páginas">
+      <section class="desk" aria-label="Páginas. Las marcadas se eliminan">
         <PageGrid
           items={items}
           mark="remove"

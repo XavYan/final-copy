@@ -12,6 +12,7 @@ import {
   type PDFObject,
 } from '@cantoo/pdf-lib'
 import { annotationsOf, arrayAt, dictAt, name } from './objects'
+import { trimResources } from './resources'
 
 /**
  * Añade páginas de un documento al final de otro, y devuelve las nuevas.
@@ -19,7 +20,8 @@ import { annotationsOf, arrayAt, dictAt, name } from './objects'
  * `copyPages` de pdf-lib arrastra enteras las páginas a las que apunta un enlace,
  * aunque no se hayan pedido, y el enlace deja de funcionar. Aquí los enlaces se
  * dirigen a las páginas nuevas, y los que apuntan a una página que no se copia
- * se quitan. También se conserva qué capas estaban ocultas.
+ * se quitan. Tampoco se arrastran las imágenes de las páginas que no se copian, y se
+ * conserva qué capas estaban ocultas.
  */
 export async function appendPages(
   target: PDFDocument,
@@ -28,6 +30,8 @@ export async function appendPages(
 ): Promise<PDFPage[]> {
   await source.flush()
   detachPages(source)
+  const seen = new Set<PDFObject>()
+  for (const index of new Set(indices)) trimResources(source.getPage(index).node, seen)
   const copier = PDFObjectCopier.for(source.context, target.context)
   const pages = indices.map((index) => {
     const node = copier.copy(source.getPage(index).node)

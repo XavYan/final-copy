@@ -1,7 +1,8 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFPageTree, PDFRef, PDFString } from '@cantoo/pdf-lib'
 import { expect, test } from 'vitest'
 import { file, makePdf } from '../../tests/fixtures/make'
-import { textOf } from '../../tests/fixtures/read'
+import { labelsOf, textOf } from '../../tests/fixtures/read'
+import { appendPages } from './copy'
 import { openPdf, savePdf } from './pdf'
 import { removePages } from './removePages'
 import { lossWarnings } from './warnings'
@@ -37,6 +38,67 @@ test('de la página quitada no queda nada en el archivo', async () => {
   expect(await everything(bytes)).toContain('publico')
   expect(await everything(bytes)).not.toContain('SECRETO')
   expect(bytes.length).toBeLessThan(before.length)
+})
+
+/** Dos páginas que comparten una sola lista de recursos, como las de LibreOffice. */
+async function shared() {
+  const source = await PDFDocument.create()
+  const { context } = source
+  const form = (text: string, more = {}) => context.register(context.stream(text, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 99, 99], ...more }))
+  const inner = form('(PROFUNDO) Tj')
+  const resources = context.register(context.obj({}))
+  const dict = context.obj({
+    'Im 1': form('(publico) Tj'),
+    Dentro: form('/Hondo Do'),
+    Hondo: form('(hondo) Tj'),
+    Im2: form('/Fondo Do (SECRETO) Tj', { Resources: { XObject: { Fondo: inner } } }),
+    Propio: form('/Uno Do', { Resources: { XObject: { Uno: form('(uno) Tj'), Dos: form('(NO USADO) Tj') } } }),
+  })
+  context.lookup(resources, PDFDict).set(name('XObject'), dict)
+  for (const code of ['/Im#201 Do /Dentro Do /Propio Do', '/Im2 Do']) {
+    const page = source.addPage()
+    page.node.set(name('Contents'), context.register(context.stream(code)))
+    page.node.set(name('Resources'), resources)
+  }
+  return source
+}
+const secrets = /SECRETO|PROFUNDO|NO USADO/
+
+test('tampoco queda lo de la página quitada cuando el documento comparte los recursos', async () => {
+  const source = await shared()
+  // LibreOffice también usa esa lista para el formulario.
+  source.catalog.set(name('AcroForm'), source.context.obj({ Fields: [], DR: source.getPage(0).node.get(name('Resources'))! }))
+  const { bytes } = await remove(source, [1])
+  const left = await everything(bytes)
+  expect(left).not.toMatch(secrets)
+  for (const needed of ['publico', 'hondo', '(uno)']) expect(left).toContain(needed)
+})
+
+test('al copiar una página tampoco van detrás los recursos de las demás', async () => {
+  const target = await PDFDocument.create()
+  await appendPages(target, await shared(), [0])
+  const left = await everything(await target.save())
+  expect(left).not.toMatch(secrets)
+  for (const needed of ['publico', 'hondo', '(uno)']) expect(left).toContain(needed)
+})
+
+test('si el contenido no se puede leer, los recursos se dejan como están', async () => {
+  const source = await shared()
+  const raro = source.context.stream('/Im#201 Do', { Filter: 'Crypt' })
+  source.getPage(0).node.set(name('Contents'), source.context.register(raro))
+  const { bytes } = await remove(source, [1])
+  expect(await everything(bytes)).toContain('publico')
+})
+
+test('un campo que comparten una página quitada y otra que sigue se conserva', async () => {
+  const source = await pages(2)
+  const field = source.getForm().createTextField('comun')
+  field.setText('sigo aquí')
+  field.addToPage(source.getPage(0), { x: 10, y: 10 })
+  source.getPage(1).node.set(name('Annots'), source.getPage(0).node.get(name('Annots'))!)
+  const { doc } = await remove(source, [1])
+  expect(doc.getForm().getTextField('comun').getText()).toBe('sigo aquí')
+  expect(doc.getPage(0).node.lookup(name('Annots'), PDFArray).lookup(0)).toBeInstanceOf(PDFDict)
 })
 
 test('conserva los campos de las otras páginas y borra los de las quitadas', async () => {
@@ -77,21 +139,95 @@ test('quita los enlaces a páginas eliminadas y conserva los demás', async () =
   expect(links.lookup(1, PDFDict).has(name('A'))).toBe(true)
 })
 
-test('conserva el índice lateral y las propiedades, sin referencias rotas', async () => {
-  const source = await pages(2)
-  source.setTitle('Memoria anual')
+/** Índice lateral a partir de `[título, página, hijos]`. Los plegados llevan un corchete delante. */
+type Entry = [string, number, Entry[]?]
+function outline(source: PDFDocument, entries: Entry[]): void {
   const { context } = source
-  const item = (title: string, i: number) => context.register(context.obj({ Title: PDFString.of(title), Dest: [source.getPage(i).ref, 'Fit'] }))
-  const [one, two] = [item('Uno', 0), item('Dos', 1)]
-  context.lookup(one, PDFDict).set(name('Next'), two)
-  source.catalog.set(name('Outlines'), context.obj({ First: one, Last: two, Count: 2 }))
-  const { doc } = await remove(source, [1])
+  const build = (list: Entry[], parent: PDFRef) => {
+    const refs = list.map(() => context.nextRef())
+    list.forEach(([title, page, kids], i) => {
+      const dict = context.obj({ Title: PDFString.of(title), Parent: parent, Dest: PDFString.of(`destino ${title}`) })
+      if (i > 0) dict.set(name('Prev'), refs[i - 1]!)
+      if (refs[i + 1]) dict.set(name('Next'), refs[i + 1]!)
+      context.assign(refs[i]!, dict)
+      names.push(PDFString.of(`destino ${title}`))
+      names.push(context.obj([source.getPage(page).ref, 'Fit']))
+      if (kids) add(dict, kids, refs[i]!, title.startsWith('['))
+    })
+    return refs
+  }
+  const add = (dict: PDFDict, kids: Entry[], ref: PDFRef, folded: boolean) => {
+    const refs = build(kids, ref)
+    dict.set(name('First'), refs[0]!)
+    dict.set(name('Last'), refs.at(-1)!)
+    dict.set(name('Count'), PDFNumber.of(folded ? -kids.length : kids.length))
+  }
+  const names = context.obj([]) as PDFArray
+  const root = context.register(context.obj({}))
+  add(context.lookup(root, PDFDict), entries, root, false)
+  source.catalog.set(name('Outlines'), root)
+  source.catalog.set(name('Names'), context.obj({ Dests: { Names: names } }))
+}
+function titles(parent: PDFDict | undefined): unknown[] {
+  const found: unknown[] = []
+  let previous: PDFDict | undefined
+  for (let item = parent?.lookupMaybe(name('First'), PDFDict); item; item = item.lookupMaybe(name('Next'), PDFDict)) {
+    expect(item.lookup(name('Prev'))).toBe(previous)
+    const title = item.lookup(name('Title'), PDFString).asString()
+    found.push(item.has(name('First')) ? [title, item.lookup(name('Count'), PDFNumber).asNumber(), titles(item)] : title)
+    previous = item
+  }
+  expect(parent?.lookup(name('Last'))).toBe(previous)
+  return found
+}
+const outlineOf = (doc: PDFDocument) => doc.catalog.lookupMaybe(name('Outlines'), PDFDict)
+
+test('el índice lateral pierde solo lo que lleva a páginas quitadas', async () => {
+  const source = await pages(3)
+  source.setTitle('Memoria anual')
+  outline(source, [
+    ['Uno', 0, [['Uno A', 0], ['SECRETO', 1]]],
+    ['Dos SECRETO', 1],
+    ['Dos', 1, [['Dos A', 2]]],
+    ['[Tres', 2, [['SECRETO B', 1], ['Tres A', 2]]],
+  ])
+  const { bytes, doc } = await remove(source, [1])
   expect(doc.getTitle()).toBe('Memoria anual')
-  const first = doc.catalog.lookup(name('Outlines'), PDFDict).lookup(name('First'), PDFDict)
-  expect(first.lookup(name('Dest'), PDFArray).get(0)).toBe(doc.getPage(0).ref)
-  const dangling = [...(await everything(await doc.save())).matchAll(/(\d+) 0 R/g)].filter(([, n]) => !doc.context.lookup(PDFRef.of(Number(n))))
+  expect(titles(outlineOf(doc))).toEqual([['Uno', 1, ['Uno A']], ['Dos', 1, ['Dos A']], ['[Tres', -1, ['Tres A']]])
+  expect(outlineOf(doc)!.lookup(name('Count'), PDFNumber).asNumber()).toBe(5)
+  const left = await everything(bytes)
+  expect(left).not.toContain('SECRETO')
+  expect(left).not.toContain('null')
+  const dangling = [...left.matchAll(/(\d+) 0 R/g)].filter(([, n]) => !doc.context.lookup(PDFRef.of(Number(n))))
   expect(dangling).toEqual([])
 })
+
+test('si no queda ninguna entrada, el índice lateral desaparece', async () => {
+  const source = await pages(2)
+  outline(source, [['Dos', 1]])
+  source.catalog.set(name('OpenAction'), source.context.obj([source.getPage(1).ref, 'Fit']))
+  const { doc } = await remove(source, [1])
+  expect(outlineOf(doc)).toBeUndefined()
+  expect(doc.catalog.has(name('OpenAction'))).toBe(false)
+})
+
+test('cada página conserva su propia numeración', async () => {
+  const source = await pages(5)
+  source.catalog.set(name('PageLabels'), source.context.obj({ Nums: [0, { S: 'r' }, 2, { S: 'D', St: 10 }] }))
+  const { bytes } = await remove(source, [0, 3])
+  expect(await labelsOf(bytes)).toEqual(['ii', '10', '12'])
+})
+
+test('muchos destinos con nombre no lo hacen lento', async () => {
+  const source = await pages(300)
+  const { context } = source
+  outline(source, Array.from({ length: 5000 }, (_, i): Entry => [`t${i}`, i % 300]))
+  for (const page of source.getPages()) page.node.set(name('Annots'), context.obj([{ Type: 'Annot', Subtype: 'Link', Dest: PDFString.of('destino t7') }]))
+  const doc = await openPdf(file(await source.save()))
+  const start = performance.now()
+  removePages(doc, [0])
+  expect(performance.now() - start).toBeLessThan(3000)
+}, 20_000)
 
 test('las etiquetas de accesibilidad de la página quitada también se van', async () => {
   const source = await pages(2)
@@ -102,6 +238,7 @@ test('las etiquetas de accesibilidad de la página quitada también se van', asy
   source.catalog.set(name('StructTreeRoot'), context.obj({ K: [section], ParentTree: { Nums: [0, [good], 1, [bad]] } }))
   const { bytes } = await remove(source, [1])
   expect(await everything(bytes)).toContain('visible')
+  expect(await everything(bytes)).not.toMatch(/K \[[^\]]*null/)
   expect(await everything(bytes)).not.toContain('SECRETO')
 })
 

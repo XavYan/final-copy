@@ -492,7 +492,7 @@ h2:focus {
   top: 0;
   grid-area: side;
   align-self: start;
-  max-height: calc(100dvh - 90px);
+  max-height: calc(100dvh - 124px);
   overflow-y: auto;
 }
 
@@ -703,6 +703,14 @@ dialog h2 {
   display: grid;
   gap: 12px;
   padding: 28px var(--gutter);
+}
+
+/* Miniaturas mayores en pantallas grandes, para no dibujar demasiadas a la vez. */
+@media (min-width: 1600px) {
+  .pages {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    max-width: 1250px;
+  }
 }
 
 @media (max-width: 860px) {

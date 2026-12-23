@@ -13,6 +13,14 @@ export async function textOf(bytes: Uint8Array): Promise<string[]> {
   return texts
 }
 
+/** La numeración propia de cada página, como la enseña un lector. */
+export async function labelsOf(bytes: Uint8Array): Promise<string[] | null> {
+  const task = getDocument({ data: bytes.slice(), verbosity: 0 })
+  const labels = await (await task.promise).getPageLabels()
+  await task.destroy()
+  return labels
+}
+
 /** Dibuja una página con PDF.js y devuelve sus píxeles RGBA. */
 export async function pixelsOf(bytes: Uint8Array, pageNumber = 1) {
   const task = getDocument({ data: bytes.slice(), verbosity: 0 })

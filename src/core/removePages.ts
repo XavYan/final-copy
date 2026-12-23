@@ -1,6 +1,18 @@
-import { PDFArray, PDFDict, type PDFDocument, PDFNull, type PDFObject, PDFRef, PDFStream } from '@cantoo/pdf-lib'
+import {
+  PDFArray,
+  PDFDict,
+  type PDFDocument,
+  PDFNull,
+  PDFNumber,
+  type PDFObject,
+  type PDFPage,
+  PDFRef,
+  PDFStream,
+} from '@cantoo/pdf-lib'
 import { namedDestinations, resolveDestination } from './copy'
-import { annotationsOf, arrayAt, dictAt, isWidget, name, valuesOf } from './objects'
+import { arrayAt, dictAt, isWidget, name, valuesOf } from './objects'
+import { pruneOutline } from './outline'
+import { trimResources } from './resources'
 
 /**
  * Quita páginas (desde 0) y conserva lo demás: formularios, índice lateral,
@@ -9,7 +21,7 @@ import { annotationsOf, arrayAt, dictAt, isWidget, name, valuesOf } from './obje
  * `removePage` de pdf-lib deja en el archivo el contenido de la página quitada,
  * de donde se podría recuperar, y se fía de los recuentos internos del PDF, que
  * a veces están mal. Aquí se rehace la lista de páginas y se borra lo que solo
- * usaban las quitadas.
+ * usaban las quitadas, incluidas sus entradas en el índice lateral.
  */
 export function removePages(doc: PDFDocument, indices: number[]): void {
   const pages = doc.getPages()
@@ -17,16 +29,38 @@ export function removePages(doc: PDFDocument, indices: number[]): void {
   const forgotten = new Set<PDFRef>(pages.map((page) => page.ref))
   for (const page of kept) forgotten.delete(page.ref)
 
-  for (const page of kept) removeLinks(doc, page.node, forgotten)
+  const named = namedDestinations(doc)
+  const isGone = (dest: PDFObject | undefined) => {
+    const target = resolveDestination(doc, dest, named)?.get(0)
+    return target instanceof PDFRef && forgotten.has(target)
+  }
+  const opening = doc.catalog.lookup(name('OpenAction'))
+  if (isGone(opening instanceof PDFDict ? opening.lookup(name('D')) : opening)) doc.catalog.delete(name('OpenAction'))
+  for (const page of kept) removeLinks(page.node, isGone)
+  pruneOutline(doc, isGone)
+  forgetDestinations(doc, isGone)
+
+  const annotationRefs = (page: PDFPage) => arrayAt(page.node, 'Annots')?.asArray() ?? []
+  const stillShown = new Set(kept.flatMap(annotationRefs))
   for (const page of pages) {
     if (!forgotten.has(page.ref)) continue
-    for (const ref of arrayAt(page.node, 'Annots')?.asArray() ?? []) {
-      if (ref instanceof PDFRef && isWidget(doc.context.lookup(ref))) forgotten.add(ref)
+    for (const ref of annotationRefs(page)) {
+      if (ref instanceof PDFRef && !stillShown.has(ref) && isWidget(doc.context.lookup(ref))) forgotten.add(ref)
     }
   }
-  forgetFields(dictAt(doc.catalog, 'AcroForm'), 'Fields', forgotten)
+  const form = dictAt(doc.catalog, 'AcroForm')
+  forgetFields(form, 'Fields', forgotten)
+  // De los recursos comunes, un formulario solo necesita las letras. LibreOffice pone aquí los de todo el documento.
+  const common = dictAt(form, 'DR')?.clone()
+  if (common) {
+    for (const key of ['XObject', 'Pattern', 'Shading', 'Properties']) common.delete(name(key))
+    form!.set(name('DR'), common)
+  }
   forgetTags(doc, forgotten)
 
+  relabelPages(doc, pages.flatMap((page, i) => (forgotten.has(page.ref) || indices.includes(i) ? [] : [i])))
+  const seen = new Set<PDFObject>()
+  for (const { node } of kept) trimResources(node, seen)
   const root = doc.catalog.Pages()
   const inherited = ['Resources', 'MediaBox', 'CropBox', 'Rotate'].map(name)
   for (const { node } of kept) {
@@ -39,27 +73,74 @@ export function removePages(doc: PDFDocument, indices: number[]): void {
   for (const key of inherited) root.delete(key)
   root.set(name('Kids'), doc.context.obj(kept.map((page) => page.ref)))
   root.set(name('Count'), doc.context.obj(kept.length))
-  // La numeración propia del documento va por posición y ya no coincidiría.
-  doc.catalog.delete(name('PageLabels'))
 
   for (const [, object] of doc.context.enumerateIndirectObjects()) forget(object, forgotten)
   forget(doc.catalog, forgotten)
   dropUnreachable(doc)
 }
 
-function removeLinks(doc: PDFDocument, page: PDFDict, forgotten: Set<PDFRef>): void {
+type IsGone = (dest: PDFObject | undefined) => boolean
+
+function removeLinks(page: PDFDict, isGone: IsGone): void {
   const annotations = arrayAt(page, 'Annots')
   if (!annotations) return
-  const named = namedDestinations(doc)
-  const broken = annotationsOf(page).filter((annotation) => {
+  const rest = annotations.asArray().filter((_, i) => {
+    const annotation = annotations.lookup(i)
+    if (!(annotation instanceof PDFDict)) return true
     const action = dictAt(annotation, 'A')
-    const dest = annotation.lookup(name('Dest')) ?? (action?.lookup(name('S')) === name('GoTo') ? action.lookup(name('D')) : undefined)
-    const target = resolveDestination(doc, dest, named)?.get(0)
-    return target instanceof PDFRef && forgotten.has(target)
+    return !isGone(annotation.lookup(name('Dest')) ?? (action?.lookup(name('S')) === name('GoTo') ? action.lookup(name('D')) : undefined))
   })
-  if (broken.length === 0) return
-  const rest = annotations.asArray().filter((_, i) => !broken.some((annotation) => annotation === annotations.lookup(i)))
-  page.set(name('Annots'), doc.context.obj(rest))
+  if (rest.length < annotations.size()) page.set(name('Annots'), page.context.obj(rest))
+}
+
+/** Los nombres de destino suelen repetir el título del apartado. */
+function forgetDestinations(doc: PDFDocument, isGone: IsGone): void {
+  const old = dictAt(doc.catalog, 'Dests')
+  for (const key of old?.keys() ?? []) if (isGone(key)) old!.delete(key)
+  const visited = new Set<PDFDict>()
+  const visit = (tree: PDFDict | undefined) => {
+    if (!tree || visited.has(tree)) return
+    visited.add(tree)
+    const names = arrayAt(tree, 'Names')
+    if (names) {
+      const rest: PDFObject[] = []
+      for (let i = 0; i + 1 < names.size(); i += 2) if (!isGone(names.lookup(i))) rest.push(names.get(i), names.get(i + 1))
+      tree.set(name('Names'), doc.context.obj(rest))
+    }
+    const kids = arrayAt(tree, 'Kids')
+    kids?.asArray().forEach((_, i) => {
+      const kid = kids.lookup(i)
+      if (kid instanceof PDFDict) visit(kid)
+    })
+  }
+  visit(dictAt(dictAt(doc.catalog, 'Names'), 'Dests'))
+}
+
+/** Rehace la numeración propia del documento («i, ii, 1, 2»), para que cada página conserve la suya. */
+function relabelPages(doc: PDFDocument, kept: number[]): void {
+  const ranges: { start: number; label: PDFDict }[] = []
+  const visit = (tree: PDFDict | undefined, depth = 0) => {
+    const nums = arrayAt(tree, 'Nums')
+    for (let i = 0; nums && i + 1 < nums.size(); i += 2) {
+      const [start, label] = [nums.lookup(i), nums.lookup(i + 1)]
+      if (start instanceof PDFNumber && label instanceof PDFDict) ranges.push({ start: start.asNumber(), label })
+    }
+    const kids = arrayAt(tree, 'Kids')
+    kids?.asArray().forEach((_, i) => {
+      const kid = kids.lookup(i)
+      if (kid instanceof PDFDict && depth < 32) visit(kid, depth + 1)
+    })
+  }
+  visit(dictAt(doc.catalog, 'PageLabels'))
+  if (ranges.length === 0) return
+  const nums = kept.flatMap((page, i) => {
+    const range = ranges.findLast(({ start }) => start <= page)
+    const label = range ? range.label.clone() : doc.context.obj({})
+    const first = label.lookup(name('St'))
+    label.set(name('St'), PDFNumber.of((first instanceof PDFNumber ? first.asNumber() : 1) + page - (range?.start ?? 0)))
+    return [PDFNumber.of(i), label]
+  })
+  doc.catalog.set(name('PageLabels'), doc.context.obj({ Nums: nums }))
 }
 
 /** Quita los campos que solo estaban en páginas quitadas, con lo que tuvieran escrito. */
@@ -85,7 +166,11 @@ function forgetTags(doc: PDFDocument, forgotten: Set<PDFRef>): void {
   /** Devuelve si la etiqueta conserva algo de una página que se queda. */
   const visit = (item: PDFObject | undefined, inForgotten: boolean): boolean => {
     const object = item instanceof PDFRef ? doc.context.lookup(item) : item
-    if (object instanceof PDFArray) return object.asArray().map((child) => visit(child, inForgotten)).some(Boolean)
+    if (object instanceof PDFArray) {
+      const keeps = object.asArray().map((child) => visit(child, inForgotten))
+      for (let i = keeps.length - 1; i >= 0; i--) if (!keeps[i]) object.remove(i)
+      return keeps.some(Boolean)
+    }
     if (!(object instanceof PDFDict)) return object !== undefined && !inForgotten
     if (visited.has(object)) return true
     visited.add(object)
