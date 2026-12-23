@@ -37,6 +37,7 @@ const prepare: Record<ToolId, (page: Page) => Promise<void>> = {
   'reparar-pdf': onePdf,
   'jpg-a-pdf': (page) => choose(page, upload('foto.jpg', makeImage('jpeg'), 'image/jpeg')),
   'pdf-a-jpg': onePdf,
+  'numeros-de-pagina': onePdf,
   'desbloquear-pdf': async (page) =>
     choose(page, upload('informe.pdf', await makePdf({ pages: 2, ownerPassword: 'jefe' }))),
   'proteger-pdf': async (page) => {

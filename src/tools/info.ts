@@ -70,6 +70,13 @@ export const toolInfos = [
     keywords: ['girar', 'voltear', 'orientación', 'horizontal', 'vertical'],
   },
   {
+    id: 'numeros-de-pagina',
+    name: 'Números de página',
+    group: 'Editar',
+    icon: `${sheet}M10.500 13.500l2-1.500v6`,
+    keywords: ['numerar', 'numeración', 'paginar', 'folio', 'pie', 'cabecera'],
+  },
+  {
     id: 'desbloquear-pdf',
     name: 'Desbloquear PDF',
     group: 'Seguridad',

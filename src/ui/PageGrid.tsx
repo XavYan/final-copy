@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import { nameAmong } from '../core/files'
 import type { RenderDoc } from '../core/render'
@@ -90,6 +91,32 @@ export function PlanGrid({ file, groups }: PlanProps) {
           </li>
         )
       })}
+    </ul>
+  )
+}
+
+interface PreviewProps {
+  file: InputFile
+  /** Lo que se dibujará en la página, en SVG y con las medidas de lo que se ve. El origen está arriba a la izquierda. */
+  overlay(page: number, size: [number, number]): ComponentChildren
+}
+
+/** Las páginas con lo que se les va a añadir. */
+export function PreviewGrid({ file, overlay }: PreviewProps) {
+  const docs = useRenderDocs([file])
+  return (
+    <ul class="pages preview">
+      {file.pageSizes!.map((size, i) => (
+        <li key={i}>
+          <span class="thumbnail">
+            <Thumbnail item={{ key: String(i), file, page: i + 1, rotate: 0 }} docs={docs} />
+            <svg class="overlay" viewBox={`0 0 ${size[0]} ${size[1]}`}>
+              {overlay(i + 1, size)}
+            </svg>
+          </span>
+          <p class="page-number">{i + 1}</p>
+        </li>
+      ))}
     </ul>
   )
 }

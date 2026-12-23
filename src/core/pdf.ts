@@ -6,9 +6,7 @@ import {
   PDFDocument,
   PDFInvalidObject,
   PDFName,
-  PDFNumber,
   type PDFObject,
-  type PDFPage,
   PDFPageLeaf,
   PDFPageTree,
   PDFRawStream,
@@ -17,6 +15,7 @@ import {
 import { latin1 } from './bytes'
 import { passwordForms, useOwnReader } from './reader'
 import { AppError, isMemoryError } from './errors'
+import { frameOf } from './frame'
 import { readStream } from './streams'
 import type { InputFile } from './types'
 
@@ -54,41 +53,16 @@ export interface Inspection {
 export async function inspectPdf(file: InputFile): Promise<Inspection> {
   try {
     const doc = await openPdf(file)
-    const pageSizes = doc.getPages().map(visibleSize)
+    const pageSizes = doc.getPages().map((page): [number, number] => {
+      const { width, height } = frameOf(page)
+      return [width, height]
+    })
     return { needsPassword: false, pageCount: pageSizes.length, pageSizes }
   } catch (error) {
     if (!file.password && error instanceof AppError && error.code === 'contrasena') {
       return { needsPassword: true, pageCount: 0, pageSizes: [] }
     }
     throw error
-  }
-}
-
-/** Los grados que gira la página al verla: 0, 90, 180 o 270. */
-export function rotationOf(page: PDFPage): number {
-  const rotate = page.node.getInheritableAttribute(PDFName.of('Rotate'))
-  const value = rotate && page.doc.context.lookup(rotate)
-  const angle = value instanceof PDFNumber ? value.asNumber() : 0
-  return angle % 90 === 0 ? ((angle % 360) + 360) % 360 : 0
-}
-
-function visibleSize(page: PDFPage): [number, number] {
-  const crop = sizeOf([() => page.getMediaBox(), () => page.getCropBox()])
-  // Sin medidas válidas, los lectores usan el tamaño carta.
-  const size = crop ?? sizeOf([() => page.getMediaBox()]) ?? [612, 792]
-  return rotationOf(page) % 180 === 0 ? size : [size[1], size[0]]
-}
-
-/** Ancho y alto de la parte común de varios recuadros, si la hay. */
-function sizeOf(boxes: (() => { x: number; y: number; width: number; height: number })[]): [number, number] | undefined {
-  try {
-    const all = boxes.map((box) => box())
-    const side = (from: (box: (typeof all)[number]) => number, to: (box: (typeof all)[number]) => number) =>
-      Math.min(...all.map((box) => Math.max(from(box), to(box)))) - Math.max(...all.map((box) => Math.min(from(box), to(box))))
-    const size: [number, number] = [side((b) => b.x, (b) => b.x + b.width), side((b) => b.y, (b) => b.y + b.height)]
-    return size.every((length) => length > 0) ? size : undefined
-  } catch {
-    return undefined
   }
 }
 
