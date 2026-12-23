@@ -46,6 +46,8 @@ export interface EncryptedSample {
   noId?: boolean
   lengthInBytes?: boolean
   cfm?: string
+  /** El contenido de la página elige este cifrado para él solo. */
+  ownMethod?: 'Identity' | 'StdCF'
 }
 
 export function encryptedSample(o: EncryptedSample): Uint8Array {
@@ -81,13 +83,14 @@ export function encryptedSample(o: EncryptedSample): Uint8Array {
   const text = (n: number, value: string) => literal(cipher(n, Buffer.from(value, 'latin1')))
   const stream = (dict: string, data: Uint8Array) =>
     `<< ${dict} /Length ${data.length} >>\nstream\n${Buffer.from(data).toString('latin1')}\nendstream`
+  const page = Buffer.from('BT /F1 24 Tf 30 340 Td (Hola) Tj ET')
   const xmp = Buffer.from('<x:xmpmeta>datos</x:xmpmeta>')
 
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R /Metadata 9 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /Annots [8 0 R] >>',
-    stream('', cipher(4, Buffer.from('BT /F1 24 Tf 30 340 Td (Hola) Tj ET'))),
+    stream(o.ownMethod ? `/Filter [/Crypt] /DecodeParms [<< /Name /${o.ownMethod} >>]` : '', o.ownMethod === 'Identity' ? page : cipher(4, page)),
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     '<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>',
     `<< /Title ${text(7, o.texts[0])} /Parent 6 0 R /Dest [3 0 R /Fit] >>`,

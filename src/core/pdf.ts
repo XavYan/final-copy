@@ -16,11 +16,11 @@ import {
   PDFRef,
   UnsupportedEncodingError,
 } from '@cantoo/pdf-lib'
-import { passwordForms, useOwnDecryption } from './decrypt'
+import { passwordForms, useOwnReader } from './reader'
 import { AppError, isMemoryError } from './errors'
 import type { InputFile } from './types'
 
-useOwnDecryption()
+useOwnReader()
 
 /** Abre un PDF. Si solo tiene restricciones de uso, se abre sin pedir nada. */
 export async function openPdf(file: InputFile): Promise<PDFDocument> {

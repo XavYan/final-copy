@@ -1,3 +1,4 @@
+import { PDFDocument, PDFName, PDFRawStream } from '@cantoo/pdf-lib'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { expect, test } from 'vitest'
 import { type EncryptedSample, encryptedSample } from '../../tests/fixtures/encrypted'
@@ -65,4 +66,27 @@ test('abre los que describen mal su cifrado', async () => {
   expect((await read(await unlock({ ...base, noId: true }))).page).toBe('Hola')
   expect((await read(await unlock({ ...base, method: 'RC4-128', lengthInBytes: true }))).page).toBe('Hola')
   await expect(unlock({ ...base, cfm: 'AESV9' })).rejects.toMatchObject({ code: 'cifrado' })
+})
+
+test('respeta el cifrado propio de un contenido, o que no lo tenga', async () => {
+  for (const ownMethod of ['Identity', 'StdCF'] as const) {
+    const bytes = await unlock({ ...base, ownMethod })
+    expect((await read(bytes)).page).toBe('Hola')
+    expect(Buffer.from(bytes).toString('latin1')).not.toContain('/Crypt')
+  }
+})
+
+test('no pierde el último byte si el tamaño está apuntado en otro objeto', async () => {
+  // Como LibreOffice: el contenido acaba en un salto de línea que sí es suyo.
+  const doc = await PDFDocument.create()
+  const contents = bytesOf('BT /F1 12 Tf (x) Tj ET\r')
+  doc.addPage().node.set(PDFName.of('Contents'), doc.context.register(PDFRawStream.of(doc.context.obj({}), contents)))
+  const plain = Buffer.from(await doc.save({ useObjectStreams: false })).toString('latin1')
+  for (const [value, length] of [['90 0 R', contents.length], ['90 0 R', 5], ['91 0 R', 1]] as const) {
+    const sample = plain.replace(`/Length ${contents.length}`, `/Length ${value}`).replace('xref\n', `90 0 obj\n${length}\nendobj\nxref\n`)
+    const stream = (await openPdf(file(bytesOf(sample)))).getPage(0).node.lookup(PDFName.of('Contents'))
+    const text = Buffer.from((stream as PDFRawStream).contents).toString('latin1')
+    // Si lo apuntado no vale, se sigue buscando el final a ojo.
+    expect(text).toBe(length === contents.length ? 'BT /F1 12 Tf (x) Tj ET\r' : 'BT /F1 12 Tf (x) Tj ET')
+  }
 })
