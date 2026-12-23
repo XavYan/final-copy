@@ -30,7 +30,7 @@ export async function repairPdf(file: InputFile): Promise<Repair> {
   const doc = intact ?? (await openBroken(file, unfinished))
   const goodIndex = hasGoodIndex(file.bytes) && !traceOf(doc.context).brokenIndex
   if (!goodIndex) findInfo(doc)
-  suspectOld(doc)
+  suspectMisplaced(doc, file.bytes)
   const lost = lossFinder(doc, mendStreams(doc, file.bytes), !intact)
   const outside = lostOutside(doc, lost)
   const { pages, expected, unsorted } = collectPages(doc, lost)
@@ -150,19 +150,29 @@ function isEncrypted({ context }: PDFDocument): boolean {
   })
 }
 
-/** Si el índice del final apunta bien a los objetos. pdf-lib no lo usa, pero otros lectores sí. */
-function hasGoodIndex(bytes: Uint8Array): boolean {
+/** Dónde empieza el último índice, si está donde dice el final del archivo. */
+function findIndex(bytes: Uint8Array): { base: number; offset: number; packed: boolean } | null {
   const end = lastIndexOf(bytes, 'startxref')
   const offset = Number(/^startxref\s+(\d+)/.exec(latin1(bytes.subarray(Math.max(end, 0), end + 40)))?.[1])
-  if (!(offset > 0)) return false
+  if (!(offset > 0)) return null
   // Si hay algo delante de la cabecera, hay quien cuenta desde ella.
+  for (const base of [0, Math.max(latin1(bytes.subarray(0, 1024)).indexOf('%PDF-'), 0)]) {
+    const text = latin1(bytes.subarray(base + offset, base + offset + 40))
+    if (/^\s*\d+\s+\d+\s+obj/.test(text)) return { base, offset, packed: true }
+    if (/^\s*xref\s/.test(text)) return { base, offset, packed: false }
+  }
+  return null
+}
+
+/** Si el índice del final apunta bien a los objetos. pdf-lib no lo usa, pero otros lectores sí. */
+function hasGoodIndex(bytes: Uint8Array): boolean {
+  const index = findIndex(bytes)
+  if (!index || index.packed) return index !== null
   const header = latin1(bytes.subarray(0, 1024)).indexOf('%PDF-')
   return [0, header].some((base) => {
     const startsAt = (from: number, title: RegExp) => title.test(latin1(bytes.subarray(base + from, base + from + 40)))
-    if (startsAt(offset, /^\s*\d+\s+\d+\s+obj/)) return true
-    if (!startsAt(offset, /^\s*xref\s/)) return false
     // Bastan los primeros cien mil objetos.
-    const rows = latin1(bytes.subarray(base + offset, base + offset + 2_000_000)).split('trailer')[0]!
+    const rows = latin1(bytes.subarray(index.base + index.offset, index.base + index.offset + 2_000_000)).split('trailer')[0]!
     let number = 0
     for (const [, first, second, use] of rows.matchAll(/(\d+)\s+(\d+)(?:\s*([nf])\b)?/g)) {
       if (!use) number = Number(first)
@@ -176,9 +186,10 @@ function hasGoodIndex(bytes: Uint8Array): boolean {
 /**
  * Muchos programas guardan los objetos comprimidos en grupos. pdf-lib los lee sin mirar si
  * el grupo está estropeado, y si un objeto no se puede leer, se queda con su versión anterior.
+ * Tampoco nota que un número estropeado hace pasar un objeto por otro. El índice delata lo segundo y lo tercero.
  */
-function suspectOld({ context }: PDFDocument): void {
-  const { starts, suspects, listed } = traceOf(context)
+function suspectMisplaced({ context }: PDFDocument, bytes: Uint8Array): void {
+  const { starts, suspects, listed, brokenIndex } = traceOf(context)
   const objects = context.enumerateIndirectObjects()
   const sound = new Set<number>()
   /** El último grupo en el que aparece cada objeto. */
@@ -194,8 +205,15 @@ function suspectOld({ context }: PDFDocument): void {
     const header = latin1(data.subarray(0, first instanceof PDFNumber ? first.asNumber() : 0)).trim().split(/\s+/)
     header.forEach((number, i) => i % 2 === 0 && /^\d+$/.test(number) && last.set(PDFRef.of(Number(number)), { start: startOf(ref), whole }))
   }
-  // Una versión que está antes de donde dice el índice es anterior a la buena.
-  const old: PDFRef[] = []
+  const indexEnd = brokenIndex || findIndex(bytes) === null ? 0 : lastIndexOf(bytes, 'startxref')
+  const header = Math.max(latin1(bytes.subarray(0, 1024)).indexOf('%PDF-'), 0)
+  const isMisplaced = (found: number, place: number): boolean => {
+    // Lo que está antes de donde dice el índice es una versión anterior.
+    if (found < place) return true
+    // Lo que está después es otro objeto, si ese índice ya podía conocerlo. Algunos apuntan a los espacios de delante.
+    return found < indexEnd && found !== place + header && latin1(bytes.subarray(place, Math.min(found, place + 40))).trim() !== ''
+  }
+  const misplaced: PDFRef[] = []
   let located = 0
   for (const [ref] of objects) {
     const { group, offset } = listed.get(ref) ?? {}
@@ -207,10 +225,10 @@ function suspectOld({ context }: PDFDocument): void {
     const place = group === undefined ? offset : starts.get(PDFRef.of(group))
     if (place === undefined) continue
     located++
-    if (found < place) old.push(ref)
+    if (isMisplaced(found, place)) misplaced.push(ref)
   }
   // Si son muchas, lo que está mal es el índice.
-  if (old.length * 2 < located) old.forEach((ref) => suspects.add(ref))
+  if (misplaced.length * 2 < located) misplaced.forEach((ref) => suspects.add(ref))
 }
 
 /** Vuelve a escribir los contenidos comprimidos que solo se leen en parte. Devuelve a cuáles les falta algo. */

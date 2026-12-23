@@ -270,3 +270,14 @@ test('un índice comprimido que no se puede leer cuenta como daño', async () =>
   bytes[index.index + index[0].length + 6]! ^= 4
   expect(await repair(bytes)).toMatchObject({ damaged: true, incomplete: [], outside: false })
 })
+
+test('un número estropeado que hace pasar un objeto por otro cuenta como daño', async () => {
+  const doc = await PDFDocument.load(await makePdf({ pages: 3 }))
+  for (const compressed of [true, false]) {
+    const text = latin1(await doc.save({ useObjectStreams: compressed }))
+    // Los contenidos de las páginas 1 y 2 son los dos primeros.
+    const contents = [...text.matchAll(/\n\d+ 0 obj\s*<<[^>]*>>\s*stream/g)].filter(([dict]) => !/ObjStm|XRef|Image|Font|Length1/.test(dict))
+    const [first, last] = [contents[0]!, contents[1]!].map(([dict]) => /^\n\d+ 0 obj/.exec(dict)![0])
+    expect(await repair(bytesOf(text.replace(last!, first!)))).toMatchObject({ damaged: true, incomplete: [1, 2] })
+  }
+})
