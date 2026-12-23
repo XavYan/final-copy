@@ -3,7 +3,7 @@ import { decodePDFRawStream, type PDFArray, PDFDocument, PDFName, PDFNumber, PDF
 import { expect, test } from 'vitest'
 import { file, makePdf } from '../../tests/fixtures/make'
 import { isMemoryError, messageFor } from './errors'
-import { inspectPdf, openPdf, savePdf } from './pdf'
+import { inspectPdf, isProtected, openPdf, savePdf } from './pdf'
 
 test('cuenta las páginas de un PDF normal', async () => {
   expect(await inspectPdf(file(await makePdf({ pages: 3 })))).toEqual({
@@ -197,4 +197,18 @@ test('da las medidas de cada página tal como se ve', async () => {
   // El giro puede estar escrito para todo el documento, y las medidas pueden faltar.
   expect(await visible({}, (doc) => doc.catalog.Pages().set(PDFName.of('Rotate'), PDFNumber.of(450)))).toEqual([[842, 595]])
   expect(await visible({}, (doc) => doc.getPage(0).node.delete(PDFName.of('MediaBox')))).toEqual([[612, 792]])
+})
+
+test('sabe si un PDF está protegido, aunque se abra sin contraseña', async () => {
+  expect(await isProtected(file(await makePdf({ pages: 1 })))).toBe(false)
+  expect(await isProtected(file(await makePdf({ pages: 1, userPassword: 'abc' })))).toBe(true)
+  expect(await isProtected(file(await makePdf({ pages: 1, ownerPassword: 'x' })))).toBe(true)
+})
+
+test('explica que no sabe abrir los protegidos con un certificado', async () => {
+  const pdf = toText(await makePdf({ pages: 1, userPassword: 'abc' }))
+  expect(pdf).toContain('/Filter /Standard')
+  const conCertificado = file(toBytes(pdf.replace('/Filter /Standard', '/Filter /Adobe.PubSec')))
+  await expect(openPdf(conCertificado)).rejects.toMatchObject({ code: 'cifrado' })
+  await expect(inspectPdf(conCertificado)).rejects.toMatchObject({ code: 'cifrado' })
 })

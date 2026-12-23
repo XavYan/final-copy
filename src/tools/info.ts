@@ -55,6 +55,13 @@ export const toolInfos = [
     icon: 'M19 12a7 7 0 1 1-2-5M17 3v4h-4',
     keywords: ['girar', 'voltear', 'orientación', 'horizontal', 'vertical'],
   },
+  {
+    id: 'desbloquear-pdf',
+    name: 'Desbloquear PDF',
+    group: 'Seguridad',
+    icon: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.500-2M12 15v2',
+    keywords: ['contraseña', 'clave', 'quitar', 'restricciones', 'permisos', 'abrir'],
+  },
 ] as const satisfies ToolInfo[]
 
 export type ToolId = (typeof toolInfos)[number]['id']

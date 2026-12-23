@@ -30,8 +30,15 @@ export async function openPdf(file: InputFile): Promise<PDFDocument> {
     return doc
   } catch (error) {
     if (error instanceof AppError) throw error
+    if (isUnknownEncryption(error)) throw new AppError('cifrado', { cause: error })
     throw new AppError(isMemoryError(error) ? 'memoria' : 'danado', { cause: error })
   }
+}
+
+/** Si el archivo pide contraseña o tiene restricciones de uso. */
+export async function isProtected(file: InputFile): Promise<boolean> {
+  const doc = await PDFDocument.load(file.bytes, { ignoreEncryption: true, updateMetadata: false, parseSpeed: ParseSpeeds.Fast })
+  return doc.isEncrypted
 }
 
 export interface Inspection {
@@ -108,6 +115,11 @@ function isPasswordError(error: unknown): boolean {
     error instanceof EncryptedPDFError ||
     (error instanceof Error && /^(NEEDS PASSWORD|Password incorrect)$/.test(error.message))
   )
+}
+
+/** Los certificados y los métodos fuera de la norma. pdf-lib tampoco tiene una clase para esto. */
+function isUnknownEncryption(error: unknown): boolean {
+  return error instanceof Error && /^(unknown encryption method|unsupported encryption algorithm|Unknown crypto method|Invalid crypt filter name)/i.test(error.message)
 }
 
 /**

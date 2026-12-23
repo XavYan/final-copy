@@ -1,4 +1,4 @@
-import { degrees, PDFDocument, StandardFonts } from '@cantoo/pdf-lib'
+import { degrees, type EncryptionAlgorithm, PDFDocument, type SecurityOptions, StandardFonts } from '@cantoo/pdf-lib'
 import type { InputFile } from '../../src/core/types'
 
 export interface PdfOptions {
@@ -7,6 +7,9 @@ export interface PdfOptions {
   rotate?: number
   userPassword?: string
   ownerPassword?: string
+  /** Cifrado, si lleva contraseña. Si no se dice, AES de 256 bits. */
+  algorithm?: EncryptionAlgorithm
+  permissions?: SecurityOptions['permissions']
   /** Añade a la primera página un campo de formulario con este texto escrito. */
   formValue?: string
 }
@@ -26,7 +29,8 @@ export async function makePdf(opts: PdfOptions): Promise<Uint8Array> {
     field.addToPage(doc.getPage(0), { x: 30, y: 30, width: 200, height: 30 })
   }
   if (opts.userPassword || opts.ownerPassword) {
-    doc.encrypt({ userPassword: opts.userPassword, ownerPassword: opts.ownerPassword })
+    const { userPassword, ownerPassword, algorithm, permissions } = opts
+    doc.encrypt({ userPassword, ownerPassword, algorithm, permissions, allowWeakCryptography: true })
   }
   return doc.save()
 }

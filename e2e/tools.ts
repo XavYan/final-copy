@@ -29,6 +29,8 @@ const prepare: Record<ToolId, (page: Page) => Promise<void>> = {
   },
   'jpg-a-pdf': (page) => choose(page, upload('foto.jpg', makeImage('jpeg'), 'image/jpeg')),
   'pdf-a-jpg': onePdf,
+  'desbloquear-pdf': async (page) =>
+    choose(page, upload('informe.pdf', await makePdf({ pages: 2, ownerPassword: 'jefe' }))),
 }
 
 export const tools = Object.entries(prepare).map(([id, ready]) => ({ id, ready }))
