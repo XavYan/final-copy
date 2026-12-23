@@ -67,9 +67,9 @@ function hasObjects(bytes: Uint8Array): boolean {
 function isUnfinished(bytes: Uint8Array): boolean {
   const end = lastIndexOf(bytes, '%%EOF')
   if (end < 0) return false
-  const tail = bytes.subarray(end + 5)
-  // También puede quedar solo su comentario, sin acabar la línea.
-  return startsObject.test(latin1(tail.subarray(0, 1000))) || /^\s*%[^\r\n]*$/.test(latin1(tail.subarray(0, 1000))) || hasObjects(tail)
+  const tail = latin1(bytes.subarray(end + 5, end + 10_000))
+  // También puede quedar solo el comentario de MuPDF, «% Written by», sin acabar la línea.
+  return startsObject(tail) || /^\s*% W(r|$)[^\r\n]*$/.test(tail) || hasObjects(bytes.subarray(end + 5))
 }
 
 async function openIfIntact(file: InputFile): Promise<PDFDocument | undefined> {
@@ -164,6 +164,7 @@ function lacksPrevious(bytes: Uint8Array, shift: number): boolean {
     const text = latin1(bytes.subarray(at, end < 0 ? at + 1000 : end))
     if (index.packed && !/\/XRef\b/.test(text)) return true
     const dict = index.packed ? text : (text.split('trailer')[1] ?? '')
+    if (!dict.includes('>>') || /\0{8}/.test(dict)) return true
     // Un índice doble tiene además otro comprimido.
     const [previous, twin] = ['Prev', 'XRefStm'].map((key) => Number(new RegExp(`/${key}\\s+(\\d+)`).exec(dict)?.[1] ?? 0))
     const find = (offset: number) => findIndex(bytes, offset) ?? findIndex(bytes, offset + shift)
@@ -274,7 +275,7 @@ function suspectMisplaced({ context }: PDFDocument, bytes: Uint8Array): { shifte
     else if (offset !== undefined) still.push({ ref, place })
   }
   // Si son muchas, puede ser el índice lo que está mal, salvo que acierte su propio sitio y el de algún objeto.
-  const reliable = !brokenIndex && still.length > 0 && (from < Infinity || (shift === 0 && !lostIndex))
+  const reliable = still.length > 0 && (from < Infinity || (shift === 0 && !lostIndex))
   if (reliable || misplaced.length * 2 < located) misplaced.forEach((ref) => suspects.add(ref))
   const shifted = from < Infinity
   // Los bytes que faltan o sobran son del último que sigue en su sitio.
@@ -282,7 +283,7 @@ function suspectMisplaced({ context }: PDFDocument, bytes: Uint8Array): { shifte
   const object = hurt.ref && context.lookup(hurt.ref)
   if (hurt.ref && !(object instanceof PDFRawStream && readStream(object).verified)) suspects.add(hurt.ref)
   // Si falta un trozo y nada se ha movido, el trozo acaba en el índice, y se puede haber llevado un guardado entero.
-  return { shifted, lostIndex: lostIndex || (shift < -100 && !shifted) || lacksPrevious(bytes, shift) }
+  return { shifted, lostIndex: lostIndex || (shift < -100 && !shifted) || brokenIndex || lacksPrevious(bytes, shift) }
 }
 
 /** Cuánto se ha movido el final del archivo porque antes le faltan o le sobran bytes. */

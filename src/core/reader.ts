@@ -93,8 +93,7 @@ class Reader extends PDFParser {
       const start = this.bytes.offset()
       const ref = await parseIndirectObject.call(this).catch((error: unknown) => {
         // pdf-lib falla aquí mismo con un índice comprimido estropeado.
-        const dict = latin1(this.data.subarray(start, start + 1000)).split('stream')[0]!
-        if (/\/Type\s*\/XRef\b/.test(dict)) trace.brokenIndex = true
+        if (this.saysIndex(start)) trace.brokenIndex = true
         throw error
       })
       trace.starts.set(ref, start)
@@ -108,7 +107,7 @@ class Reader extends PDFParser {
         dict.delete(name('Filter'))
         if (!data || readStream(object).state === 'roto') trace.brokenIndex = true
         if (data) list(PDFXRefStreamParser.forStream(PDFRawStream.of(dict, data)).parseIntoContext())
-      }
+      } else if (!(object instanceof PDFRawStream) && this.saysIndex(start)) trace.brokenIndex = true
       return ref
     }
     // Entre objetos, pdf-lib lo prueba byte a byte con un error por cada fallo, y con basura no acaba nunca.
@@ -125,6 +124,10 @@ class Reader extends PDFParser {
   }
 
   private readonly data: Uint8Array
+
+  private saysIndex(start: number): boolean {
+    return /\/Type\s*\/XRef\b/.test(latin1(this.data.subarray(start, start + 1000)).split(/stream|endobj/)[0]!)
+  }
 
   protected override parseDict(ref?: PDFRef): PDFDict {
     return (this.lastDict = super.parseDict(ref))

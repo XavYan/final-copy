@@ -340,3 +340,17 @@ test('si un hueco se lleva el índice de un guardado anterior, avisa', async () 
     expect(await repair(bytesOf(twice.slice(0, from) + hole + twice.slice(to)))).toMatchObject({ damaged: true, unfinished: true })
   }
 })
+
+test('si un hueco estropea el índice de un guardado anterior, avisa', async () => {
+  for (const compressed of [true, false]) {
+    const blank = await PDFDocument.load(await makePdf({ pages: 1, formValue: 'primero' }))
+    const once = await blank.save({ useObjectStreams: compressed })
+    const doc = await PDFDocument.load(once, { forIncrementalUpdate: true })
+    const field = doc.getForm().getTextField('campo')
+    doc.context.snapshot!.markObjForSave(field.acroField.dict)
+    field.setText('segundo')
+    const twice = await doc.save({ useObjectStreams: compressed })
+    const from = latin1(once).lastIndexOf('startxref') - 40
+    expect(await repair(twice.slice().fill(0, from, once.length + 60))).toMatchObject({ damaged: true, unfinished: true })
+  }
+})

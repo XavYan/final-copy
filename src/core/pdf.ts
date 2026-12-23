@@ -172,7 +172,9 @@ function checkContents(page: PDFPageLeaf): void {
 }
 
 /** Un objeto, quizá a medias. Algunos programas lo anuncian con un comentario. */
-export const startsObject = /^(?:\s|%[^\r\n]*[\r\n])*\d/
+export function startsObject(tail: string): boolean {
+  return /^(?:%[^\r\n]*[\r\n]\s*)*\d/.test(tail.trimStart().slice(0, 1000))
+}
 
 /** Detecta los archivos cortados, por ejemplo por una descarga a medias. */
 function checkEnding(doc: PDFDocument, bytes: Uint8Array): void {
@@ -181,7 +183,7 @@ function checkEnding(doc: PDFDocument, bytes: Uint8Array): void {
   // Detrás de una marca de fin puede haber una ampliación del documento, pero ha de estar entera.
   const tail = latin1(bytes.subarray(end + 5))
   if (tail.includes('startxref')) return
-  if (startsObject.test(tail)) throw new AppError('danado')
+  if (startsObject(tail)) throw new AppError('danado')
   // La última marca puede ser la de un PDF adjunto dentro de un archivo cortado.
   if (/[^\s\0]/.test(tail)) checkReferences(doc)
 }
