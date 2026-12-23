@@ -2,7 +2,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFObject, PDFPageLeaf, P
 import { expect, test } from 'vitest'
 import { makePdf } from '../../tests/fixtures/make'
 import { difference, pixelsOf, textOf } from '../../tests/fixtures/read'
-import { appendPages, hasOutline } from './copy'
+import { appendPages, hasAttachments, hasOutline } from './copy'
 
 const name = PDFName.of
 
@@ -107,6 +107,19 @@ test.each([{ OFF: true }, { BaseState: true }])('las capas ocultas siguen oculta
   blank.addPage([300, 400])
   const saved = await target.save()
   for (const n of [2, 3]) expect(difference(await pixelsOf(saved, n), await pixelsOf(await blank.save()))).toBe(0)
+})
+
+test('sabe si un documento lleva archivos adjuntos', async () => {
+  const load = async () => PDFDocument.load(await makePdf({ pages: 1 }))
+  const doc = await load()
+  expect(hasAttachments(doc)).toBe(false)
+  doc.catalog.set(name('Names'), doc.context.obj({ EmbeddedFiles: { Names: [] } }))
+  expect(hasAttachments(doc)).toBe(false)
+  doc.catalog.set(name('Names'), doc.context.obj({ EmbeddedFiles: { Kids: [{}] } }))
+  expect(hasAttachments(doc)).toBe(true)
+  const linked = await load()
+  linked.catalog.set(name('AF'), linked.context.obj([{ Type: 'Filespec' }]))
+  expect(hasAttachments(linked)).toBe(true)
 })
 
 test('sabe si un documento tiene índice lateral', async () => {

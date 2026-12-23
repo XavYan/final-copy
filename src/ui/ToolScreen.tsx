@@ -33,6 +33,8 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
   const [phase, setPhase] = useState<Phase>({ name: 'ajustes' })
   const [opening, setOpening] = useState('')
   const [messages, setMessages] = useState<string[]>([])
+  /** Sin los ajustes no se puede hacer nada, así que este aviso no se quita. */
+  const [broken, setBroken] = useState('')
   const [request, setRequest] = useState<PasswordRequest | null>(null)
   const [Options, setOptionsView] = useState<ComponentType<OptionsProps<any>> | null>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -61,9 +63,13 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
     const single = tool.maxFiles === 1
     const room = single ? 1 : tool.maxFiles - current.current.length
     const problems: string[] = []
+    const opened: InputFile[] = []
+    let tried = 0
     setMessages([])
-    for (const [i, item] of incoming.slice(0, room).entries()) {
-      setOpening(incoming.length === 1 ? `Abriendo ${item.name}` : `Abriendo ${i + 1} de ${Math.min(incoming.length, room)}`)
+    // Si uno no se puede abrir, su sitio queda para el siguiente.
+    while (tried < incoming.length && opened.length < room) {
+      const item = incoming[tried++]!
+      setOpening(incoming.length === 1 ? `Abriendo ${item.name}` : `Abriendo ${tried} de ${incoming.length}`)
       try {
         const ask = (fileName: string, wrong: boolean) =>
           new Promise<string | null>((resolve) => {
@@ -76,17 +82,20 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
           })
         const file = await openIncoming(item, tool.accept, ask, signal)
         if (signal.aborted) return
-        if (file) changeFiles(single ? [file] : [...current.current, file])
+        if (!file) continue
+        opened.push(file)
+        changeFiles(single ? [file] : [...current.current, file])
       } catch (error) {
         if (signal.aborted) return
         problems.push(`${item.name}: ${toAppError(error).message}`)
       }
     }
-    if (incoming.length > room) {
+    const left = incoming.length - tried
+    if (left > 0) {
       problems.push(
         single
-          ? 'Esta herramienta trabaja con un solo archivo. Se ha abierto el primero.'
-          : `Caben ${tool.maxFiles} archivos como máximo. No se han añadido los últimos ${incoming.length - room}.`,
+          ? `Esta herramienta trabaja con un solo archivo. Se ha abierto ${opened[0]!.name}.`
+          : `Caben ${tool.maxFiles} archivos como máximo. No se han añadido los últimos ${left}.`,
       )
       if (brought) problems.push('Los demás siguen esperando en la portada.')
     }
@@ -102,7 +111,7 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
     if (brought.length > 0) void add(brought.map((file) => ({ name: file.name, read: async () => file.bytes })), true)
     tool.loadOptions().then(
       (view) => setOptionsView(() => view),
-      (error) => setMessages([toAppError(error).message]),
+      (error) => setBroken(toAppError(error).message),
     )
     return () => {
       leaving.current.abort()
@@ -170,7 +179,7 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
       </header>
       <main class={`tool-body ${loaded && phase.name !== 'resultado' ? 'with-files' : ''}`}>
         <div class="messages" role="alert">
-          {messages.map((message, i) => (
+          {(broken ? [broken] : messages).map((message, i) => (
             <p key={i}>{message}</p>
           ))}
         </div>
@@ -184,7 +193,7 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
           accept={tool.accept}
           multiple={tool.maxFiles > 1}
           loaded={loaded}
-          disabled={busy || phase.name === 'resultado'}
+          disabled={busy || broken !== '' || phase.name === 'resultado'}
           inputRef={input}
           onFiles={add}
         />
@@ -194,7 +203,8 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
             download={phase.download}
             url={phase.url}
             onContinue={() => {
-              session.carry(phase.result.files)
+              // Los que aún esperaban siguen detrás del resultado.
+              session.carry([...phase.result.files, ...session.waiting()])
               location.hash = '#/'
             }}
             onRestart={() => {
@@ -222,7 +232,7 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
                 />
               </div>
             )}
-            {loaded && (
+            {loaded && !broken && (
               <div class="action">
                 {total >= largeTotal() && (
                   <p class="notice">

@@ -120,20 +120,61 @@ test('se maneja con teclado, cabe en un móvil y es accesible', async ({ page })
 test('los archivos que no caben en la siguiente herramienta no se pierden', async ({ page }) => {
   await open(page, await makePdf({ pages: 3 }))
   await page.getByLabel('Cada varias páginas').check()
-  await page.getByRole('textbox', { name: 'Páginas en cada PDF' }).fill('1')
-  await runAndDownload(page, page.getByRole('button', { name: 'Dividir y descargar' }))
+  await box(page, 'Páginas en cada PDF').fill('1')
+  await runAndDownload(page, split(page))
   await page.getByRole('button', { name: 'Seguir con otra herramienta' }).click()
   const title = page.getByRole('heading', { level: 1 })
   await expect(title).toHaveText('¿Qué quieres hacer con estos 3 archivos?')
-  await page.getByRole('link', { name: 'Dividir PDF' }).click()
-  await expect(page.getByText('Los demás siguen esperando en la portada.')).toBeVisible()
+  await page.getByRole('link', { name: 'Rotar PDF' }).click()
+  await expect(page.getByRole('button', { name: /^Quitar informe_/ })).toHaveCount(3)
   await page.getByRole('link', { name: 'Volver a las herramientas' }).click()
+  await page.getByRole('link', { name: 'Dividir PDF' }).click()
+  await expect(page.getByText('Se ha abierto informe_1.pdf.')).toBeVisible()
+  await expect(page.getByText('Los demás siguen esperando en la portada.')).toBeVisible()
+  await box(page, 'Rangos').fill('1')
+  await runAndDownload(page, split(page))
+  // El resultado va primero, y los que esperaban siguen ahí.
+  await page.getByRole('button', { name: 'Seguir con otra herramienta' }).click()
   await expect(title).toHaveText('¿Qué quieres hacer con estos 3 archivos?')
+  // Usado sin seguir, solo queda lo que falta.
+  await page.getByRole('link', { name: 'Dividir PDF' }).click()
+  await box(page, 'Rangos').fill('1')
+  await runAndDownload(page, split(page))
+  await page.getByRole('link', { name: 'Volver a las herramientas' }).click()
+  await expect(title).toHaveText('¿Qué quieres hacer con estos 2 archivos?')
 })
 
-test('si falta un trozo de la web, pide recargar la página', async ({ page }) => {
-  await page.route('**/assets/Options-*.js', (route) => route.fulfill({ status: 404 }))
-  await page.reload()
+test('si uno no se puede abrir, se abre el siguiente', async ({ page }) => {
   await page.goto('./#/dividir-pdf')
+  await expect(page.getByRole('button', { name: 'Elegir un PDF' })).toBeVisible()
+  const bytes = [...(await makePdf({ pages: 2 }))]
+  // Con el botón solo se puede elegir uno, pero arrastrando pueden llegar varios.
+  await page.evaluate((list) => {
+    const data = new DataTransfer()
+    data.items.add(new File(['hola'], 'malo.pdf'))
+    for (const name of ['bueno.pdf', 'otro.pdf']) data.items.add(new File([Uint8Array.from(list)], name))
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
+  }, bytes)
+  await expect(page.getByText(/^malo.pdf: /)).toBeVisible()
+  await expect(page.getByText('Esta herramienta trabaja con un solo archivo. Se ha abierto bueno.pdf.')).toBeVisible()
+})
+
+test('si falta un trozo de la web, pide recargar la página y el aviso no se va', async ({ page }) => {
+  await page.route('**/assets/Options-*.js', (route) => route.fulfill({ status: 404 }))
+  await page.goto('./#/dividir-pdf')
+  const notice = page.getByRole('alert')
+  await expect(notice).toContainText('Recarga la página.')
+  await expect(page.getByRole('button', { name: 'Elegir un PDF' })).toBeDisabled()
+})
+
+test('el aviso de recargar tampoco se va al traer un archivo', async ({ page }) => {
+  await open(page, await makePdf({ pages: 2 }))
+  await box(page, 'Rangos').fill('1')
+  await runAndDownload(page, split(page))
+  await page.route('**/assets/*.js', (route) => route.fulfill({ status: 404 }))
+  await page.getByRole('button', { name: 'Seguir con otra herramienta' }).click()
+  await page.getByRole('link', { name: 'Unir PDF' }).click()
+  await expect(page.locator('.opening')).toBeEmpty()
   await expect(page.getByRole('alert')).toContainText('Recarga la página.')
+  await expect(page.getByRole('button', { name: 'Unir y descargar' })).toHaveCount(0)
 })

@@ -54,6 +54,7 @@ export function hasOutline(doc: PDFDocument): boolean {
 
 /** Archivos guardados dentro del PDF, como los datos de una factura electrónica. */
 export function hasAttachments(doc: PDFDocument): boolean {
+  if ((arrayAt(doc.catalog, 'AF')?.size() ?? 0) > 0) return true
   const tree = dictAt(dictAt(doc.catalog, 'Names'), 'EmbeddedFiles')
   return ['Names', 'Kids'].some((key) => (arrayAt(tree, key)?.size() ?? 0) > 0)
 }
