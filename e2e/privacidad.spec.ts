@@ -10,6 +10,8 @@ test('usar las herramientas no envía nada fuera ni deja nada guardado', async (
     const { protocol, origin } = new URL(request.url())
     if ((protocol.startsWith('http') && origin !== home) || request.method() !== 'GET') outside.push(request.url())
   })
+  // Lo que la propia página bloquea no llega a pedirse, pero deja un error.
+  page.on('console', (message) => message.type() === 'error' && outside.push(message.text()))
   page.on('websocket', (socket) => outside.push(socket.url()))
 
   await page.goto('./')

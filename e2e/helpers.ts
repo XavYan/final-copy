@@ -34,7 +34,7 @@ export async function expectFits(page: Page): Promise<void> {
       return box.left < 0 || box.right > innerWidth || (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
     })
     const small = visible.filter((el) => {
-      const control = el.matches('a, button') || (el.matches('input') && !el.closest('label'))
+      const control = el.matches('a, button') || (el.matches('input') && !el.closest('label')) || (el.matches('label') && el.querySelector('input'))
       return control && el.getBoundingClientRect().height < 44
     })
     const root = document.documentElement

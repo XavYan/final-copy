@@ -77,7 +77,7 @@ const imagesOf: Convert = async (file, all, quality, { signal, progress }) => {
     const name = nameAmong(all, file)
     const warnings: string[] = []
     if (damaged) warnings.push(`Alguna imagen de ${name} está dañada y no se ha podido extraer.`)
-    else if (found.size === 0) warnings.push(all.length === 1 ? 'Este PDF no contiene imágenes.' : `${name} no contiene imágenes.`)
+    else if (found.size === 0) warnings.push(`No se han encontrado imágenes en ${all.length === 1 ? 'este PDF' : name}.`)
     if (tooBig) warnings.push(`Alguna imagen de ${name} es muy grande y sale con menos resolución.`)
     return {
       files: [...found.values()].map((bytes, i) => toFile(stem, i + 1, bytes)),

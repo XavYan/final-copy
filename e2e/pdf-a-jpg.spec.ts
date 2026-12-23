@@ -161,7 +161,7 @@ test('si no hay imágenes lo dice y no descarga nada', async ({ page }) => {
   await choose(page, upload('informe.pdf', await makePdf({ pages: 2 })))
   await onlyImages(page)
   await convert(page).click()
-  await expect(page.getByText('Este PDF no contiene imágenes.')).toBeVisible()
+  await expect(page.getByText('No se han encontrado imágenes en este PDF.')).toBeVisible()
   await expect(convert(page)).toBeFocused()
   await expect(page.getByText('informe.pdf')).toBeVisible()
 })
