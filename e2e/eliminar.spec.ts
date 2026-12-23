@@ -70,7 +70,7 @@ test('dibuja las páginas, también las de un PDF con contraseña', async ({ pag
   expect(dark).toBeGreaterThan(20)
 })
 
-test('con 300 páginas solo dibuja las cercanas a la pantalla', async ({ page }) => {
+test('con 300 páginas solo dibuja las cercanas a la pantalla', async ({ page, isMobile }) => {
   await open(page, 300)
   const canvases = page.locator('canvas')
   await expect(page.locator('canvas[data-drawn]').first()).toBeAttached()
@@ -78,6 +78,8 @@ test('con 300 páginas solo dibuja las cercanas a la pantalla', async ({ page })
   await thumb(page, 300).scrollIntoViewIfNeeded()
   await expect(thumb(page, 300).locator('canvas[data-drawn]')).toBeVisible()
   await expect(thumb(page, 1).locator('canvas')).toHaveCount(0)
+  // En el ordenador, los ajustes acompañan al bajar.
+  if (!isMobile) await expect(box(page)).toBeInViewport()
   expect(await canvases.count()).toBeLessThanOrEqual(40)
 })
 

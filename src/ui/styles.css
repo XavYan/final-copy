@@ -464,14 +464,17 @@ h2:focus {
 .with-files {
   display: grid;
   grid-template: 'messages messages' auto 'opening opening' auto 'desk side' 1fr 'desk action' auto / minmax(0, 1fr) 340px;
+  background: linear-gradient(#fff 0 0) right / 340px 100% no-repeat var(--desk);
 }
 
 .with-files .messages {
   grid-area: messages;
+  background: var(--desk);
 }
 
 .with-files .opening {
   grid-area: opening;
+  background: var(--desk);
 }
 
 .with-files .messages:not(:empty),
@@ -483,8 +486,14 @@ h2:focus {
   grid-area: desk;
 }
 
+/* En los documentos largos, los ajustes siguen a la vista al bajar. */
 .with-files .side {
+  position: sticky;
+  top: 0;
   grid-area: side;
+  align-self: start;
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
 }
 
 .with-files .action {
@@ -753,6 +762,17 @@ dialog h2 {
 
   .with-files {
     grid-template: 'messages' auto 'opening' auto 'desk' auto 'side' 1fr 'action' auto / minmax(0, 1fr);
+    background: var(--desk);
+  }
+
+  .with-files .desk {
+    background: var(--desk);
+  }
+
+  .with-files .side {
+    position: static;
+    align-self: stretch;
+    max-height: none;
   }
 
   .pages {
