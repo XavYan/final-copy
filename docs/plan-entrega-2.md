@@ -262,8 +262,8 @@ export function compressPdf(doc: PDFDocument, level: Level, codec: JpegCodec, pr
 
 `run: Run<{ level: Level }>`, con «Recomendada» al empezar. De 1 a 20 archivos. Resultado: `{archivo}_comprimido.pdf`, o `comprimidos.zip`. Botón: «Comprimir y descargar».
 
-- [ ] Escribir primero `e2e/comprimir.spec.ts` con un JPG de muestra y pasarlo en WebKit en GitHub. Si `OffscreenCanvas` falla ahí, la herramienta usa `runsIn: 'page'` y un lienzo normal.
-- [ ] Escribir las pruebas, con un códec de `@napi-rs/canvas` en `codec.ts`:
+- [x] Escribir primero `e2e/comprimir.spec.ts` con un JPG de muestra y pasarlo en WebKit en GitHub. Si `OffscreenCanvas` falla ahí, la herramienta usa `runsIn: 'page'` y un lienzo normal.
+- [x] Escribir las pruebas, con un códec de `@napi-rs/canvas` en `codec.ts`:
 
 ```ts
 expect(tamanoDeImagen(out)).toEqual([1240, 1754]) // A4 a 300 ppp, nivel recomendada
@@ -276,14 +276,14 @@ expect(soloTexto.files).toEqual([])
 expect(soloTexto.warnings).toContain('No se ha podido reducir informe.pdf. Conserva tu original.')
 ```
 
-- [ ] Programar `compressPdf` con los tres niveles de la tabla del resumen. De una en una:
+- [x] Programar `compressPdf` con los tres niveles de la tabla del resumen. De una en una:
   1. Calcular la resolución real con `imageUses` y reducir solo si supera la del nivel.
   2. Guardar en JPG y sustituir la imagen únicamente si ocupa menos del 90 % de lo que ocupaba.
   3. Conservar `SMask` y el espacio de color de los JPG. Los píxeles que venían en gris o en paleta pasan a `DeviceRGB`.
-- [ ] Comprimir también los contenidos sin comprimir y borrar los objetos a los que no se llega.
-- [ ] Si el resultado no baja del 98 % del original, no se entrega. Con varios archivos, el ZIP incluye ese original intacto y un aviso, para que el conjunto esté completo.
-- [ ] Si una imagen no cabe en memoria, dejarla como está y avisar: «Alguna imagen de {archivo} no se ha podido reducir.»
-- [ ] Añadir al e2e los tres niveles, cancelar a mitad y un PDF solo de texto. Pasar las pruebas y guardar.
+- [x] Comprimir también los contenidos sin comprimir y borrar los objetos a los que no se llega.
+- [x] Si el resultado no baja del 98 % del original, no se entrega. Con varios archivos, el ZIP incluye ese original intacto y un aviso, para que el conjunto esté completo.
+- [x] Si una imagen no cabe en memoria, dejarla como está y avisar: «Alguna imagen de {archivo} no se ha podido reducir.»
+- [x] Añadir al e2e los tres niveles, cancelar a mitad y un PDF solo de texto. Pasar las pruebas y guardar.
 
 ## Tareas 6 a 8: escribir y recortar sobre las páginas
 

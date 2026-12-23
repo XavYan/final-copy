@@ -35,6 +35,13 @@ export const toolInfos = [
     keywords: ['mover', 'reorganizar', 'cambiar', 'hojas'],
   },
   {
+    id: 'comprimir-pdf',
+    name: 'Comprimir PDF',
+    group: 'Optimizar',
+    icon: 'M4 9h5V4M9 9L4 4M20 9h-5V4M15 9l5-5M4 15h5v5M9 15l-5 5M20 15h-5v5M15 15l5 5',
+    keywords: ['reducir', 'tamaño', 'peso', 'pequeño', 'ligero', 'optimizar', 'correo'],
+  },
+  {
     id: 'reparar-pdf',
     name: 'Reparar PDF',
     group: 'Optimizar',

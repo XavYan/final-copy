@@ -24,6 +24,8 @@ export interface OutputFile {
 export interface ToolResult {
   files: OutputFile[]
   zipName?: string
+  /** Lo que se ha hecho con cada archivo, cuando hay algo que contar. */
+  notes?: string[]
   warnings: string[]
 }
 

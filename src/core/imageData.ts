@@ -58,6 +58,15 @@ function colorsOf(space: PDFObject | undefined): Colors | null {
   return { count: 1, palette: { table: bytes, count: base.count, last: last.asNumber() } }
 }
 
+/** En qué colores está una imagen leída con `readImage`, si se guarda con tres datos por píxel. */
+export function rgbSpaceOf(dict: PDFDict): PDFObject {
+  const given = dict.get(name('ColorSpace'))!
+  const space = dict.lookup(name('ColorSpace'))
+  const colors = colorsOf(space)
+  if (colors?.palette) return colors.palette.count === 3 ? (space as PDFArray).get(1) : name('DeviceRGB')
+  return colors?.count === 3 ? given : name('DeviceRGB')
+}
+
 /** El propio perfil dice en qué colores está. Con tres datos también puede ser Lab. */
 function profileColors(profile: PDFObject | undefined): Colors | null {
   if (!(profile instanceof PDFRawStream)) return null

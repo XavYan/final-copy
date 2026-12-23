@@ -858,6 +858,7 @@ progress {
   padding: 0;
 }
 
+.notes,
 .warnings {
   display: grid;
   gap: 8px;

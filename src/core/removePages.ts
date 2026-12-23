@@ -195,7 +195,7 @@ function forget(object: PDFObject, forgotten: Set<PDFRef>): void {
 }
 
 /** Borra los objetos a los que ya no se llega desde el documento. */
-function dropUnreachable({ context }: PDFDocument): void {
+export function dropUnreachable({ context }: PDFDocument): void {
   const { Root, Info, ID } = context.trailerInfo
   const reached = new Set<PDFRef>()
   const pending = [Root, Info, ID].filter((object) => object !== undefined)
