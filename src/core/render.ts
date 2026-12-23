@@ -1,4 +1,4 @@
-import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
+import type { PageViewport, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { getDocument, GlobalWorkerOptions, ImageKind, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { AppError } from './errors'
@@ -16,9 +16,16 @@ export interface RenderDoc {
   draw(page: number, canvas: HTMLCanvasElement, widthPx: number, signal: AbortSignal): Promise<void>
   /** Convierte una página en un JPG con fondo blanco. Si es demasiado grande, la reduce. */
   toJpg(page: number, dpi: number, quality: number): Promise<{ bytes: Uint8Array; reduced: boolean }>
-  /** Las imágenes que lleva dentro una página, en JPG. Dos iguales tienen la misma `key`. */
-  images(page: number, quality: number): Promise<{ key: string; bytes: Uint8Array; reduced: boolean }[]>
+  /** Las imágenes que lleva dentro una página, en JPG. */
+  images(page: number, quality: number): Promise<PageImages>
   close(): void
+}
+
+export interface PageImages {
+  /** Dos imágenes iguales tienen la misma `key`. */
+  images: { key: string; bytes: Uint8Array; reduced: boolean }[]
+  /** Alguna no se pudo leer. */
+  damaged: boolean
 }
 
 /** Los lienzos mayores fallan en algunos navegadores, sobre todo en el iPhone. */
@@ -76,7 +83,7 @@ export async function openForRender(file: InputFile, { rawImages = false } = {})
       const fit = shrink < 1 ? Math.floor : Math.round
       try {
         const bytes = await paintJpg(fit(viewport.width), fit(viewport.height), quality, async (canvas) => {
-          await page.render({ canvas, viewport }).promise
+          await renderUnseen(page, canvas, viewport)
         })
         return { bytes, reduced: shrink < 1 }
       } finally {
@@ -86,8 +93,9 @@ export async function openForRender(file: InputFile, { rawImages = false } = {})
     async images(pageNumber, quality) {
       const page = await doc.getPage(pageNumber)
       try {
-        const found: { key: string; bytes: Uint8Array; reduced: boolean }[] = []
-        for (const image of await rawImagesOf(page)) {
+        const found: PageImages['images'] = []
+        const raw = await rawImagesOf(page)
+        for (const image of raw.images) {
           const shrink = shrinkFor(image.width, image.height)
           const [width, height] = [image.width, image.height].map((side) => Math.max(1, Math.floor(side * shrink))) as [number, number]
           const bytes = await paintJpg(width, height, quality, async (_, context) => {
@@ -99,7 +107,7 @@ export async function openForRender(file: InputFile, { rawImages = false } = {})
           const hash = await crypto.subtle.digest('SHA-256', bytes as BufferSource)
           found.push({ key: new Uint8Array(hash).join(), bytes, reduced: shrink < 1 })
         }
-        return found
+        return { images: found, damaged: raw.damaged }
       } finally {
         page.cleanup()
       }
@@ -110,6 +118,29 @@ export async function openForRender(file: InputFile, { rawImages = false } = {})
 
 const shrinkFor = (width: number, height: number) =>
   Math.min(1, Math.sqrt(maxPixels / (width * height)), maxSide / Math.max(width, height))
+
+/**
+ * Dibuja una página aunque la pestaña esté oculta. PDF.js espera al siguiente
+ * refresco de pantalla entre un tramo y otro, y en una pestaña oculta no llega.
+ */
+async function renderUnseen(page: PDFPageProxy, canvas: HTMLCanvasElement, viewport: PageViewport): Promise<void> {
+  const task = page.render({ canvas, viewport })
+  // Es un detalle interno de PDF.js; una prueba avisa si deja de servir.
+  Object.assign(task._internalRenderTask!, { _useRequestAnimationFrame: false })
+  // Entre tramos se cede el paso, para que la pantalla siga respondiendo.
+  const { port1, port2 } = new MessageChannel()
+  let next = () => {}
+  port1.onmessage = () => next()
+  task.onContinue = (go: () => void) => {
+    next = go
+    port2.postMessage(null)
+  }
+  try {
+    await task.promise
+  } finally {
+    port1.close()
+  }
+}
 
 /** Dibuja sobre blanco y devuelve el JPG. Suelta el lienzo al terminar. */
 async function paintJpg(
@@ -143,27 +174,41 @@ interface RawImage {
   kind?: number
 }
 
+interface Operators {
+  fnArray: number[]
+  argsArray: any[]
+}
+
 /** Las imágenes de una página, sin repetir y sin los adornos de menos de 16 píxeles. */
-async function rawImagesOf(page: PDFPageProxy): Promise<RawImage[]> {
-  const { fnArray, argsArray } = await page.getOperatorList()
+async function rawImagesOf(page: PDFPageProxy): Promise<{ images: RawImage[]; damaged: boolean }> {
   const lookup = (id: string) =>
     new Promise<RawImage | null>((resolve) => (id.startsWith('g_') ? page.commonObjs : page.objs).get(id, resolve))
   const found = new Map<unknown, RawImage>()
-  for (const [i, op] of fnArray.entries()) {
-    const [first] = argsArray[i] ?? []
-    let image: RawImage | null = null
-    if (op === OPS.paintImageXObject || op === OPS.paintImageXObjectRepeat) {
-      if (!found.has(first)) image = await lookup(first)
-    } else if (op === OPS.paintInlineImageXObject) {
-      image = first
-    } else if (op === OPS.paintImageMaskXObject || op === OPS.paintImageMaskXObjectRepeat) {
-      // Muchos escaneados en blanco y negro son plantillas de tinta negra.
-      const data = typeof first.data === 'string' ? await lookup(first.data) : first
-      image = data && { ...data, width: first.width, height: first.height }
+  let damaged = false
+  const visit = async ({ fnArray, argsArray }: Operators): Promise<void> => {
+    for (const [i, op] of fnArray.entries()) {
+      const [first, , pattern] = argsArray[i] ?? []
+      let image: RawImage | null
+      if (op === OPS.paintImageXObject || op === OPS.paintImageXObjectRepeat) {
+        if (found.has(first)) continue
+        image = await lookup(first)
+      } else if (op === OPS.paintInlineImageXObject) {
+        image = first
+      } else if (op === OPS.paintImageMaskXObject || op === OPS.paintImageMaskXObjectRepeat) {
+        // Muchos escaneados en blanco y negro son plantillas de tinta negra.
+        const data = typeof first.data === 'string' ? await lookup(first.data) : first
+        image = data && { ...data, width: first.width, height: first.height }
+      } else {
+        // Un fondo que se repite guarda su imagen en un dibujo aparte.
+        if (first === 'TilingPattern') await visit(pattern)
+        continue
+      }
+      if (!image?.data) damaged = true
+      else if (image.width >= 16 && image.height >= 16) found.set(typeof first === 'string' ? first : image.data, image)
     }
-    if (image?.data && image.width >= 16 && image.height >= 16) found.set(typeof first === 'string' ? first : image.data, image)
   }
-  return [...found.values()]
+  await visit(await page.getOperatorList())
+  return { images: [...found.values()], damaged }
 }
 
 function toImageData({ width, height, data, kind }: RawImage): ImageData {

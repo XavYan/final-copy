@@ -888,12 +888,6 @@ dialog h2 {
   min-height: 44px;
 }
 
-.pending {
-  display: grid;
-  gap: 12px;
-  padding: 28px var(--gutter);
-}
-
 /* Miniaturas mayores en pantallas grandes, para no dibujar demasiadas a la vez. */
 @media (min-width: 861px) and (min-height: 880px) {
   .pages {

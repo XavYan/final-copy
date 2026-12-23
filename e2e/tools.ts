@@ -1,0 +1,34 @@
+import type { Page } from '@playwright/test'
+import { makeImage } from '../tests/fixtures/image'
+import { makePdf } from '../tests/fixtures/make'
+import type { ToolId } from '../src/tools/info'
+import { choose, upload } from './helpers'
+
+const onePdf = async (page: Page) => choose(page, upload('informe.pdf', await makePdf({ pages: 4 })))
+
+/** Cómo dejar cada herramienta lista para pulsar su botón. Si falta una, no compila. */
+const prepare: Record<ToolId, (page: Page) => Promise<void>> = {
+  'unir-pdf': async (page) =>
+    choose(page, upload('a.pdf', await makePdf({ pages: 1 })), upload('b.pdf', await makePdf({ pages: 2 }))),
+  'dividir-pdf': async (page) => {
+    await onePdf(page)
+    await page.getByLabel('Cada varias páginas').check()
+    await page.getByRole('textbox', { name: 'Páginas en cada PDF' }).fill('2')
+  },
+  'eliminar-paginas': async (page) => {
+    await onePdf(page)
+    await page.getByRole('button', { name: 'Página 1', exact: true }).click()
+  },
+  'ordenar-paginas': async (page) => {
+    await onePdf(page)
+    await page.getByRole('button', { name: /después/ }).first().click()
+  },
+  'rotar-pdf': async (page) => {
+    await onePdf(page)
+    await page.getByRole('button', { name: /derecha/ }).first().click()
+  },
+  'jpg-a-pdf': (page) => choose(page, upload('foto.jpg', makeImage('jpeg'), 'image/jpeg')),
+  'pdf-a-jpg': onePdf,
+}
+
+export const tools = Object.entries(prepare).map(([id, ready]) => ({ id, ready }))

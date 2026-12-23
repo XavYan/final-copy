@@ -120,6 +120,43 @@ test('una imagen enorme se reduce y se avisa', async ({ page }) => {
   await expect(page.getByText('Alguna imagen de plano.pdf es muy grande y sale con menos resolución.')).toBeVisible()
 })
 
+test('un fondo que se repite también se extrae, y una imagen dañada se avisa', async ({ page }) => {
+  const doc = await PDFDocument.create()
+  const one = doc.addPage([300, 300])
+  const image = await doc.embedJpg(makeImage('jpeg'))
+  await image.embed()
+  const pattern = doc.context.stream('q 80 0 0 40 0 0 cm /Im Do Q', {
+    Type: 'Pattern', PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 80, 40], XStep: 80, YStep: 40,
+    Resources: { XObject: { Im: image.ref } },
+  })
+  one.node.Resources()!.set(PDFName.of('Pattern'), doc.context.obj({ P: doc.context.register(pattern) }))
+  one.node.addContentStream(doc.context.register(doc.context.stream('/Pattern cs /P scn 0 0 300 300 re f')))
+  await choose(page, upload('fondo.pdf', await doc.save()))
+  await onlyImages(page)
+  const { name, bytes } = await runAndDownload(page, convert(page))
+  expect(name).toBe('fondo_imagen_001.jpg')
+  expect(jpegSize(bytes)).toEqual([80, 40])
+
+  await page.getByRole('button', { name: 'Empezar de nuevo' }).click()
+  const broken = await PDFDocument.create()
+  const bad = broken.context.stream('esto no es un JPG', { Type: 'XObject', Subtype: 'Image', Width: 80, Height: 40, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Filter: 'DCTDecode' })
+  const only = broken.addPage([300, 300])
+  only.node.setXObject(PDFName.of('Im'), broken.context.register(bad))
+  only.node.addContentStream(broken.context.register(broken.context.stream('q 200 0 0 100 10 10 cm /Im Do Q')))
+  await choose(page, upload('rota.pdf', await broken.save()))
+  await onlyImages(page)
+  await convert(page).click()
+  await expect(page.getByText('Alguna imagen de rota.pdf está dañada y no se ha podido extraer.')).toBeVisible()
+})
+
+test('sigue convirtiendo aunque la pestaña esté oculta', async ({ page }) => {
+  await choose(page, upload('informe.pdf', await makePdf({ pages: 3 })))
+  // En una pestaña oculta el navegador deja de avisar de los refrescos de pantalla.
+  await page.evaluate(() => void (window.requestAnimationFrame = () => 0))
+  const { bytes } = await runAndDownload(page, convert(page))
+  expect(readZip(bytes).size).toBe(3)
+})
+
 test('si no hay imágenes lo dice y no descarga nada', async ({ page }) => {
   await choose(page, upload('informe.pdf', await makePdf({ pages: 2 })))
   await onlyImages(page)

@@ -61,10 +61,13 @@ const imagesOf: Convert = async (file, all, quality, { signal, progress }) => {
   try {
     // La misma imagen puede estar en muchas páginas, como un logotipo.
     let tooBig = false
+    let damaged = false
     const found = new Map<string, Uint8Array>()
     for (let page = 1; page <= doc.pageCount; page++) {
       signal.throwIfAborted()
-      for (const { key, bytes, reduced } of await doc.images(page, qualities[quality].jpeg)) {
+      const inPage = await doc.images(page, qualities[quality].jpeg)
+      damaged ||= inPage.damaged
+      for (const { key, bytes, reduced } of inPage.images) {
         found.set(key, bytes)
         tooBig ||= reduced
       }
@@ -73,7 +76,8 @@ const imagesOf: Convert = async (file, all, quality, { signal, progress }) => {
     const stem = `${baseName(file.name)}_imagen`
     const name = nameAmong(all, file)
     const warnings: string[] = []
-    if (found.size === 0) warnings.push(all.length === 1 ? 'Este PDF no contiene imágenes.' : `${name} no contiene imágenes.`)
+    if (damaged) warnings.push(`Alguna imagen de ${name} está dañada y no se ha podido extraer.`)
+    else if (found.size === 0) warnings.push(all.length === 1 ? 'Este PDF no contiene imágenes.' : `${name} no contiene imágenes.`)
     if (tooBig) warnings.push(`Alguna imagen de ${name} es muy grande y sale con menos resolución.`)
     return {
       files: [...found.values()].map((bytes, i) => toFile(stem, i + 1, bytes)),

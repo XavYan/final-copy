@@ -22,15 +22,6 @@ export function App() {
   }, [info])
 
   if (tool) return <ToolScreen key={tool.id} tool={tool} />
-  if (info) {
-    return (
-      <main class="pending">
-        <a class="back" href="#/">Volver a las herramientas</a>
-        <h1 tabIndex={-1}>{info.name}</h1>
-        <p>Esta herramienta aún no está disponible.</p>
-      </main>
-    )
-  }
   const waiting = session.waiting()
   const usable = registry.filter((t) => waiting.some((file) => t.accept.includes(file.mime)))
   return (

@@ -281,15 +281,3 @@ test('cada paso se ve entero en un móvil y es accesible', async ({ page }) => {
   await runAndDownload(page, join(page))
   await check()
 })
-
-test('todo se sirve desde la propia web', async ({ page, baseURL }) => {
-  const outside: string[] = []
-  page.on('request', (request) => {
-    const { protocol, origin } = new URL(request.url())
-    if (protocol.startsWith('http') && origin !== new URL(baseURL!).origin) outside.push(request.url())
-  })
-  await choose(page, await pdf('a.pdf', 1), await pdf('b.pdf', 1))
-  await runAndDownload(page, join(page))
-  expect(outside).toEqual([])
-  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie])).toEqual([0, 0, ''])
-})
