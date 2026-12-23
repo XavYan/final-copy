@@ -14,6 +14,7 @@ import {
 } from '@cantoo/pdf-lib'
 import { AppError } from './errors'
 import { dictAt, name, toHex } from './objects'
+import { plainData } from './streams'
 
 /**
  * Arregla cómo lee pdf-lib algunos PDF. Sin esto:
@@ -54,7 +55,7 @@ const traces = new WeakMap<PDFContext, Trace>()
 
 export const traceOf = (context: PDFContext): Trace => traces.get(context) ?? { starts: new Map(), suspects: new Set(), listed: new Map() }
 
-type Entries = { ref: PDFRef; deleted: boolean }[]
+type Entries = { ref: PDFRef; deleted: boolean; offset: number; inObjectStream?: boolean }[]
 /** Pasos de la lectura que pdf-lib no deja cambiar de otra forma. */
 type Steps = {
   parseIndirectObject(): Promise<PDFRef>
@@ -77,7 +78,9 @@ class Reader extends PDFParser {
   private keepTrace(): void {
     const trace: Trace = { starts: new Map(), suspects: new Set(), listed: new Map() }
     traces.set(this.context, trace)
-    const list = (entries: Entries) => entries.forEach(({ ref, deleted }) => trace.listed.set(ref, !deleted))
+    // Los PDF de macOS apuntan en la posición cero los objetos que al final no usan.
+    const list = (entries: Entries) =>
+      entries.forEach(({ ref, deleted, offset, inObjectStream }) => trace.listed.set(ref, !deleted && (offset > 0 || inObjectStream === true)))
     const steps = this as unknown as Steps
     const { parseIndirectObject, maybeParseCrossRefSection, matchIndirectObjectHeader } = steps
     steps.parseIndirectObject = async () => {
@@ -88,7 +91,11 @@ class Reader extends PDFParser {
       else trace.suspects.add(ref)
       const object = this.context.lookup(ref)
       if (object instanceof PDFRawStream && object.dict.lookup(name('Type')) === name('XRef')) {
-        list(PDFXRefStreamParser.forStream(object).parseIntoContext())
+        // pdf-lib no deshace la resta entre filas, casi siempre presente aquí, y salen números sin sentido.
+        const data = plainData(object)
+        const dict = object.dict.clone()
+        dict.delete(name('Filter'))
+        if (data) list(PDFXRefStreamParser.forStream(PDFRawStream.of(dict, data)).parseIntoContext())
       }
       return ref
     }

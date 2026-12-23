@@ -191,3 +191,37 @@ test('no pierde las páginas repetidas, y dice cuándo no sabe el orden', async 
   expect(listless.texts).toEqual(pageTexts)
   expect(listless.unsorted).toBe(true)
 })
+
+test('desconfía de los objetos de un grupo comprimido estropeado', async () => {
+  // Un índice en un grupo aparte, con un byte cambiado en mitad de sus datos.
+  const doc = await PDFDocument.load(await sample())
+  const items = Array.from({ length: 60 }, (_, i) => doc.context.register(doc.context.obj({ Title: PDFString.of(`Capitulo ${i * 7919}`), Dest: [doc.getPage(0).ref, 'Fit'] })))
+  doc.catalog.set(PDFName.of('Outlines'), doc.context.obj({ Type: 'Outlines', First: items[0], Last: items[59], Count: 60, Todos: items }))
+  const text = latin1(await doc.save())
+  const groups = [...text.matchAll(/\/Type \/ObjStm[^]*?stream\n/g)]
+  const last = groups.at(-1)!
+  expect(await repair(bytesOf(text))).toMatchObject({ damaged: false })
+  for (const offset of [60, 90, 120, 150]) {
+    const at = last.index + last[0].length + offset
+    const bytes = bytesOf(text)
+    bytes[at] = bytes[at]! ^ 4
+    expect(await repair(bytes)).toMatchObject({ damaged: true, outside: true })
+  }
+})
+
+test('nota que a una foto le faltan bytes aunque no lleve suma de control', async () => {
+  const doc = await PDFDocument.create()
+  const page = doc.addPage()
+  const photo = doc.context.stream(new Uint8Array(500).fill(7), { Type: 'XObject', Subtype: 'Image', Filter: 'DCTDecode', Width: 9, Height: 9 })
+  page.node.setXObject(PDFName.of('Foto'), doc.context.register(photo))
+  const text = latin1(await doc.save({ useObjectStreams: false }))
+  expect(await repair(bytesOf(text))).toMatchObject({ damaged: false })
+  expect(await repair(bytesOf(text.replace('\x07'.repeat(64), '')))).toMatchObject({ damaged: true, incomplete: [1] })
+})
+
+test('recupera el título aunque se pierda el final del archivo', async () => {
+  const doc = await PDFDocument.load(await sample())
+  doc.setTitle('Informe')
+  const { doc: mended } = await repair(mendablePlain['sin índice']!(await doc.save({ useObjectStreams: false })))
+  expect(mended.getTitle()).toBe('Informe')
+})
