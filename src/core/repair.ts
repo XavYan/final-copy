@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFInvalidObject, type PDFName, PDFNumber, type PDFObject, PDFRawStream, PDFRef, PDFStream, PDFWriter } from '@cantoo/pdf-lib'
+import { type PDFContext, PDFArray, PDFDict, PDFDocument, PDFInvalidObject, type PDFName, PDFNumber, type PDFObject, PDFRawStream, PDFRef, PDFStream, PDFWriter } from '@cantoo/pdf-lib'
 import { bytesOf, latin1 } from './bytes'
 import { AppError, isMemoryError } from './errors'
 import { arrayAt, dictAt, isWidget, name, valuesOf } from './objects'
@@ -30,13 +30,13 @@ export async function repairPdf(file: InputFile): Promise<Repair> {
   const doc = intact ?? (await openBroken(file, unfinished))
   const goodIndex = hasGoodIndex(file.bytes) && !traceOf(doc.context).brokenIndex
   if (!goodIndex) findInfo(doc)
-  suspectMisplaced(doc, file.bytes)
+  const shifted = suspectMisplaced(doc, file.bytes)
   const lost = lossFinder(doc, mendStreams(doc, file.bytes), !intact)
   const outside = lostOutside(doc, lost)
   const { pages, expected, unsorted } = collectPages(doc, lost)
   const states = pages.map((page) => stateOf(page, lost))
   const incomplete = states.flatMap((state, i) => (state === 'entera' ? [] : [i + 1]))
-  if (intact && !outside && !unsorted && incomplete.length === 0 && goodIndex) {
+  if (intact && !outside && !unsorted && incomplete.length === 0 && goodIndex && !shifted) {
     return { doc, expected: doc.getPageCount(), incomplete, damaged: false, outside, unfinished, unsorted: false }
   }
 
@@ -150,15 +150,17 @@ function isEncrypted({ context }: PDFDocument): boolean {
   })
 }
 
-/** Dónde empieza el último índice, si está donde dice el final del archivo. */
-function findIndex(bytes: Uint8Array): { base: number; offset: number; packed: boolean } | null {
+/** Dónde empieza el último índice, si está donde dice el final del archivo o a esa distancia. */
+function findIndex(bytes: Uint8Array, shift = 0): { base: number; offset: number; packed: boolean } | null {
   const end = lastIndexOf(bytes, 'startxref')
-  const offset = Number(/^startxref\s+(\d+)/.exec(latin1(bytes.subarray(Math.max(end, 0), end + 40)))?.[1])
+  const offset = Number(/^startxref\s+(\d+)/.exec(latin1(bytes.subarray(Math.max(end, 0), end + 40)))?.[1]) + shift
   if (!(offset > 0)) return null
   // Si hay algo delante de la cabecera, hay quien cuenta desde ella.
   for (const base of [0, Math.max(latin1(bytes.subarray(0, 1024)).indexOf('%PDF-'), 0)]) {
     const text = latin1(bytes.subarray(base + offset, base + offset + 40))
-    if (/^\s*\d+\s+\d+\s+obj/.test(text)) return { base, offset, packed: true }
+    // Si delante hay otra cifra, apunta a la mitad del número.
+    const whole = !/\d/.test(latin1(bytes.subarray(base + offset - 1, base + offset)))
+    if (whole && /^\s*\d+\s+\d+\s+obj/.test(text)) return { base, offset, packed: true }
     if (/^\s*xref\s/.test(text)) return { base, offset, packed: false }
   }
   return null
@@ -187,8 +189,9 @@ function hasGoodIndex(bytes: Uint8Array): boolean {
  * Muchos programas guardan los objetos comprimidos en grupos. pdf-lib los lee sin mirar si
  * el grupo está estropeado, y si un objeto no se puede leer, se queda con su versión anterior.
  * Tampoco nota que un número estropeado hace pasar un objeto por otro. El índice delata lo segundo y lo tercero.
+ * Devuelve si al archivo le faltan o le sobran bytes, que mueven de sitio a los objetos sin estropearlos.
  */
-function suspectMisplaced({ context }: PDFDocument, bytes: Uint8Array): void {
+function suspectMisplaced({ context }: PDFDocument, bytes: Uint8Array): boolean {
   const { starts, suspects, listed, brokenIndex } = traceOf(context)
   const objects = context.enumerateIndirectObjects()
   const sound = new Set<number>()
@@ -213,6 +216,8 @@ function suspectMisplaced({ context }: PDFDocument, bytes: Uint8Array): void {
     // Lo que está después es otro objeto, si ese índice ya podía conocerlo. Algunos apuntan a los espacios de delante.
     return found < indexEnd && found !== place + header && latin1(bytes.subarray(place, Math.min(found, place + 40))).trim() !== ''
   }
+  const shift = findShift(context, bytes)
+  let shifted = false
   const misplaced: PDFRef[] = []
   let located = 0
   for (const [ref] of objects) {
@@ -225,10 +230,32 @@ function suspectMisplaced({ context }: PDFDocument, bytes: Uint8Array): void {
     const place = group === undefined ? offset : starts.get(PDFRef.of(group))
     if (place === undefined) continue
     located++
-    if (isMisplaced(found, place)) misplaced.push(ref)
+    if (!isMisplaced(found, place)) continue
+    if (shift && offset !== undefined && place >= shift.from && found - place === shift.by) shifted = true
+    else misplaced.push(ref)
   }
   // Si son muchas, lo que está mal es el índice.
   if (misplaced.length * 2 < located) misplaced.forEach((ref) => suspects.add(ref))
+  return shifted
+}
+
+/** Si a partir de un punto casi todos los objetos están movidos lo mismo, desde dónde y cuánto. */
+function findShift(context: PDFContext, bytes: Uint8Array): { from: number; by: number } | null {
+  const { starts, listed } = traceOf(context)
+  const moves = [...listed].flatMap(([ref, { offset }]) => {
+    const start = starts.get(ref)
+    return offset === undefined || start === undefined ? [] : [{ place: offset, by: start - offset }]
+  })
+  const counts = new Map<number, number>()
+  for (const { by } of moves) if (by !== 0) counts.set(by, (counts.get(by) ?? 0) + 1)
+  const [by, count] = [...counts].reduce((most, next) => (next[1] > most[1] ? next : most), [0, 0])
+  if (count === 0) return null
+  const from = moves.reduce((least, move) => (move.by === by ? Math.min(least, move.place) : least), Infinity)
+  if (moves.filter(({ place }) => place >= from).length > count * 2) return null
+  // El índice va detrás de los objetos, y se tiene que haber movido con ellos.
+  const index = findIndex(bytes)
+  if (index ? index.offset >= from : count < 2 && !findIndex(bytes, by)) return null
+  return { from, by }
 }
 
 /** Vuelve a escribir los contenidos comprimidos que solo se leen en parte. Devuelve a cuáles les falta algo. */

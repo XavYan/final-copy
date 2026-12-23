@@ -281,3 +281,16 @@ test('un número estropeado que hace pasar un objeto por otro cuenta como daño'
     expect(await repair(bytesOf(text.replace(last!, first!)))).toMatchObject({ damaged: true, incomplete: [1, 2] })
   }
 })
+
+test('si al archivo le faltan bytes en un punto, solo culpa a la página que los pierde', async () => {
+  const doc = await PDFDocument.load(await makePdf({ pages: 6 }))
+  for (const compressed of [true, false]) {
+    const text = latin1(await doc.save({ useObjectStreams: compressed }))
+    const contents = [...text.matchAll(/\n\d+ 0 obj\s*<<[^>]*>>\s*stream\n/g)].filter(([dict]) => !/ObjStm|XRef|Image|Font|Length1/.test(dict))
+    const at = contents[4]!.index + contents[4]![0].length + 20
+    expect(await repair(bytesOf(text.slice(0, at) + text.slice(at + 1)))).toMatchObject({ damaged: true, incomplete: [5], outside: false })
+    // Entre dos objetos no se pierde nada, pero el índice ya no vale.
+    const gap = contents[4]!.index
+    expect(await repair(bytesOf(`${text.slice(0, gap)}\n%\n${text.slice(gap)}`))).toMatchObject({ damaged: true, incomplete: [], outside: false })
+  }
+})
