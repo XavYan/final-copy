@@ -57,6 +57,7 @@ test('avisa de que el resultado no tiene la contraseña del original', async () 
 test('avisa de lo que el resultado no conserva', async () => {
   const doc = await PDFDocument.load(await makePdf({ pages: 1, formValue: 'x' }))
   doc.catalog.set(PDFName.of('Outlines'), doc.context.obj({ First: { Title: PDFString.of('Uno') } }))
+  await doc.attach(Uint8Array.of(1, 2), 'factura.xml')
   const widget = doc.getForm().getTextField('campo').acroField.getWidgets()[0]!
   doc.getForm().getTextField('campo').acroField.dict.set(PDFName.of('V'), PDFHexString.fromText('Łódź'))
   widget.dict.delete(PDFName.of('AP'))
@@ -65,6 +66,7 @@ test('avisa de lo que el resultado no conserva', async () => {
     'Los campos rellenables de campo.pdf ahora son texto fijo.',
     'Revisa campo.pdf: algún dato de sus campos no se ha podido mostrar entero.',
     'El índice lateral de campo.pdf no pasa al resultado.',
+    'Los archivos adjuntos de campo.pdf no pasan al resultado.',
   ])
 })
 

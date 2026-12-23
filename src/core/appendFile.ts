@@ -1,5 +1,5 @@
 import type { PDFDocument } from '@cantoo/pdf-lib'
-import { appendPages, hasOutline } from './copy'
+import { appendPages, hasAttachments, hasOutline } from './copy'
 import { flattenForm } from './form'
 import { annotationsOf, isWidget } from './objects'
 import { openPdf } from './pdf'
@@ -24,6 +24,7 @@ export async function openForCopy(
   if (hadFields && showsFields) warnings.push(`Los campos rellenables de ${name} ahora son texto fijo.`)
   if (incomplete && showsFields) warnings.push(`Revisa ${name}: algún dato de sus campos no se ha podido mostrar entero.`)
   if (hasOutline(doc)) warnings.push(`El índice lateral de ${name} no pasa al resultado.`)
+  if (hasAttachments(doc)) warnings.push(`Los archivos adjuntos de ${name} no pasan al resultado.`)
   return { doc, warnings }
 }
 

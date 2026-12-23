@@ -240,7 +240,7 @@ expect(result.warnings).toContain('protegido.pdf tenía contraseña y el resulta
 
 ### Tarea 7. Miniaturas y Eliminar páginas
 
-**Archivos:** `src/core/render.ts`, `src/ui/PageGrid.tsx`, `scripts/copy-pdfjs.mjs`; `src/tools/eliminar-paginas/`; `e2e/eliminar.spec.ts`.
+**Archivos:** `src/core/render.ts`, `src/ui/PageGrid.tsx`, `scripts/copy-assets.mjs`; `src/tools/eliminar-paginas/`; `e2e/eliminar.spec.ts`.
 
 **Produce:** `openForRender(file: InputFile): Promise<RenderDoc>`, donde `RenderDoc` es `{ pageCount: number; size(page: number): Promise<[number, number]>; draw(page: number, canvas: HTMLCanvasElement, widthPx: number, signal: AbortSignal): Promise<void>; close(): void }`; `<PageGrid items: { key: string; file: InputFile; page: number; rotate: number; selected: boolean }[] onToggle onRange />`; `run: Run<{ pages: number[] }>`.
 

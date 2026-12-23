@@ -52,6 +52,12 @@ export function hasOutline(doc: PDFDocument): boolean {
   return dictAt(dictAt(doc.catalog, 'Outlines'), 'First') !== undefined
 }
 
+/** Archivos guardados dentro del PDF, como los datos de una factura electrónica. */
+export function hasAttachments(doc: PDFDocument): boolean {
+  const tree = dictAt(dictAt(doc.catalog, 'Names'), 'EmbeddedFiles')
+  return ['Names', 'Kids'].some((key) => (arrayAt(tree, key)?.size() ?? 0) > 0)
+}
+
 /** Acciones que no llevan dentro referencias a otras páginas del documento. */
 const safeActions = ['GoTo', 'GoToR', 'URI', 'Launch', 'Named'].map(name)
 

@@ -1,16 +1,16 @@
 import { expect, test } from 'vitest'
 import { session } from './session'
 
-const out = (name: string, mime: string) => ({ name, mime, bytes: Uint8Array.of(1) })
+const out = (name: string) => ({ name, mime: 'application/pdf', bytes: Uint8Array.of(1) })
 
-test('entrega una sola vez los archivos que admite la herramienta', () => {
-  const pdf = out('a.pdf', 'application/pdf')
-  const jpg = out('a.jpg', 'image/jpeg')
-  session.carry([pdf, jpg])
-  expect(session.waiting()).toEqual([pdf, jpg])
-  expect(session.take(['application/pdf'])).toEqual([pdf])
-  expect(session.take(['application/pdf'])).toEqual([])
-  expect(session.waiting()).toEqual([jpg])
+test('los archivos esperan hasta que se usan, y los demás siguen esperando', () => {
+  const [a, b] = [out('a.pdf'), out('b.pdf')]
+  session.carry([a, b])
+  expect(session.waiting()).toEqual([a, b])
+  session.use([{ bytes: a.bytes }])
+  expect(session.waiting()).toEqual([b])
+  session.use([{ bytes: Uint8Array.of(1) }])
+  expect(session.waiting()).toEqual([b])
   session.carry([])
   expect(session.waiting()).toEqual([])
 })

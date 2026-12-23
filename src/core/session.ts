@@ -7,14 +7,12 @@ export const session = {
   carry(files: OutputFile[]): void {
     carried = files
   },
-  /** Los archivos que esperan, sin retirarlos. */
+  /** Los archivos que esperan. Siguen aquí hasta que sale algo de ellos. */
   waiting(): readonly OutputFile[] {
     return carried
   },
-  /** Retira los archivos que admite la herramienta. */
-  take(accept: string[]): OutputFile[] {
-    const taken = carried.filter((file) => accept.includes(file.mime))
-    carried = carried.filter((file) => !taken.includes(file))
-    return taken
+  /** Retira los archivos que ya se han usado. Se reconocen por su contenido, que no se copia al abrirlos. */
+  use(files: { bytes: Uint8Array }[]): void {
+    carried = carried.filter(({ bytes }) => !files.some((file) => file.bytes === bytes))
   },
 }

@@ -34,6 +34,10 @@ test('mezcla páginas de varios archivos', async () => {
   expect(progress.mock.calls).toEqual([[1, 3], [2, 3], [3, 3]])
 })
 
+test('el resultado se llama como el primer archivo del que queda alguna página', async () => {
+  expect((await sort([a, b], [[b, 2]])).files[0]!.name).toBe('b_ordenado.pdf')
+})
+
 test('con un solo archivo se conservan sus campos, y con varios se avisa de que son texto fijo', async () => {
   const form = file(await makePdf({ pages: 2, formValue: 'Himar' }), 'ficha.pdf')
   const alone = await sort([form, b], [[form, 2], [form, 1]])

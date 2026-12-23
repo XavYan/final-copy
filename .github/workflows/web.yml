@@ -6,6 +6,11 @@ on:
 permissions:
   contents: read
 
+# De una en una por rama, para que nunca se publique una versión anterior.
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   pruebas:
     runs-on: ubuntu-latest

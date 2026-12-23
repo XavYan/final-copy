@@ -248,6 +248,13 @@ test('sigue con otra herramienta sin volver a cargar el resultado', async ({ pag
   await page.getByRole('link', { name: 'Unir PDF' }).click()
   await expect(names(page)).toHaveText(['unido.pdf'])
   await expect(page.getByText('2 páginas, ')).toBeVisible()
+  // Entrar y salir sin hacer nada tampoco lo pierde.
+  await page.getByRole('link', { name: 'Volver a las herramientas' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('¿Qué quieres hacer con unido.pdf?')
+  await page.getByRole('link', { name: 'Unir PDF' }).click()
+  await expect(names(page)).toHaveText(['unido.pdf'])
+  await choose(page, await pdf('c.pdf', 1))
+  await runAndDownload(page, join(page))
   // Ya se ha usado: volver a la portada no lo ofrece otra vez.
   await page.getByRole('link', { name: 'Volver a las herramientas' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('¿Qué quieres hacer con tu PDF?')

@@ -7,9 +7,9 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "predev": "node scripts/copy-pdfjs.mjs",
+    "predev": "node scripts/copy-assets.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/copy-pdfjs.mjs",
+    "prebuild": "node scripts/copy-assets.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "test": "vitest run",

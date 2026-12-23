@@ -116,3 +116,24 @@ test('se maneja con teclado, cabe en un móvil y es accesible', async ({ page })
     await page.keyboard.press('ArrowRight')
   }
 })
+
+test('los archivos que no caben en la siguiente herramienta no se pierden', async ({ page }) => {
+  await open(page, await makePdf({ pages: 3 }))
+  await page.getByLabel('Cada varias páginas').check()
+  await page.getByRole('textbox', { name: 'Páginas en cada PDF' }).fill('1')
+  await runAndDownload(page, page.getByRole('button', { name: 'Dividir y descargar' }))
+  await page.getByRole('button', { name: 'Seguir con otra herramienta' }).click()
+  const title = page.getByRole('heading', { level: 1 })
+  await expect(title).toHaveText('¿Qué quieres hacer con estos 3 archivos?')
+  await page.getByRole('link', { name: 'Dividir PDF' }).click()
+  await expect(page.getByText('Los demás siguen esperando en la portada.')).toBeVisible()
+  await page.getByRole('link', { name: 'Volver a las herramientas' }).click()
+  await expect(title).toHaveText('¿Qué quieres hacer con estos 3 archivos?')
+})
+
+test('si falta un trozo de la web, pide recargar la página', async ({ page }) => {
+  await page.route('**/assets/Options-*.js', (route) => route.fulfill({ status: 404 }))
+  await page.reload()
+  await page.goto('./#/dividir-pdf')
+  await expect(page.getByRole('alert')).toContainText('Recarga la página.')
+})

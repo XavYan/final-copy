@@ -65,4 +65,4 @@ Al subir cambios, GitHub pasa todas las pruebas. Los que llegan a `main` se publ
 | [Preact](https://preactjs.com) | Interfaz | MIT |
 | [Hanken Grotesk](https://fonts.google.com/specimen/Hanken+Grotesk) | Letra | OFL 1.1 |
 
-pdf-lib incluye además fflate, culori y node-html-better-parser, todas MIT. PDF.js trae sus propias letras, decodificadores de imagen y tablas de caracteres; sus licencias se publican junto a ellos en `pdfjs/`.
+pdf-lib incluye además fflate, culori y node-html-better-parser, todas MIT. PDF.js trae sus propias letras, decodificadores de imagen y tablas de caracteres; sus licencias se publican junto a ellos en `pdfjs/`. El texto de las demás se publica en `licencias.txt`.

@@ -27,7 +27,7 @@ const workers: FakeWorker[] = []
 /** Hace de Worker con el código real de worker.ts. Copia los mensajes, como el navegador. */
 class FakeWorker {
   onmessage: Handler = null
-  onerror: (() => void) | null = null
+  onerror: ((event: Event) => void) | null = null
   terminated = false
 
   constructor() {
@@ -107,6 +107,9 @@ for (const mode of ['page', 'worker'] as const) {
       })
     expect(await codeOf(new Error('bum'))).toBe('inesperado')
     expect(await codeOf('ni siquiera es un Error')).toBe('inesperado')
+    expect(await codeOf(new TypeError('Failed to fetch dynamically imported module: https://a/b.js'))).toBe('recarga')
+    expect(await codeOf(new TypeError('error loading dynamically imported module: https://a/b.js'))).toBe('recarga')
+    expect(await codeOf(new TypeError('Importing a module script failed.'))).toBe('recarga')
     expect(await codeOf(new RangeError('Invalid typed array length: 99'))).toBe('memoria')
     expect(await codeOf(new RangeError('Maximum call stack size exceeded'))).toBe('inesperado')
     expect(await codeOf(new RangeError('Offset is outside the bounds of the DataView'))).toBe('inesperado')
@@ -128,8 +131,8 @@ test('page: al cancelar, la herramienta recibe el aviso y ya no se cuenta su ava
 
 test('worker: si el proceso no arranca, avisa en lugar de quedarse esperando', async () => {
   const running = runTool(tool('worker', never), [input()], {}, { progress() {} })
-  workers[0]!.onerror!()
-  await expect(running.result).rejects.toMatchObject({ code: 'inesperado' })
+  workers[0]!.onerror!(new Event('error'))
+  await expect(running.result).rejects.toMatchObject({ code: 'recarga' })
   expect(workers[0]!.terminated).toBe(true)
 })
 

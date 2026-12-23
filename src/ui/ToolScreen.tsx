@@ -1,6 +1,6 @@
 import type { ComponentType } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { AppError, messageFor, toAppError } from '../core/errors'
+import { AppError, toAppError } from '../core/errors'
 import { formatSize, zipFiles } from '../core/files'
 import { type Incoming, openIncoming } from '../core/intake'
 import { type RunningTool, runTool } from '../core/runner'
@@ -56,7 +56,7 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
     url.current = null
   }
 
-  const add = useCallback(async (incoming: Incoming[]) => {
+  const add = useCallback(async (incoming: Incoming[], brought = false) => {
     const { signal } = leaving.current
     const single = tool.maxFiles === 1
     const room = single ? 1 : tool.maxFiles - current.current.length
@@ -88,6 +88,7 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
           ? 'Esta herramienta trabaja con un solo archivo. Se ha abierto el primero.'
           : `Caben ${tool.maxFiles} archivos como máximo. No se han añadido los últimos ${incoming.length - room}.`,
       )
+      if (brought) problems.push('Los demás siguen esperando en la portada.')
     }
     setOpening('')
     setMessages(problems)
@@ -97,16 +98,11 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
 
   useEffect(() => {
     title.current!.focus()
-    // Se retiran al terminar de abrirlos: si se sale antes, siguen esperando en la portada.
     const brought = session.waiting().filter((file) => tool.accept.includes(file.mime))
-    if (brought.length > 0) {
-      void add(brought.map((file) => ({ name: file.name, read: async () => file.bytes }))).then(() => {
-        if (!leaving.current.signal.aborted) session.take(tool.accept)
-      })
-    }
+    if (brought.length > 0) void add(brought.map((file) => ({ name: file.name, read: async () => file.bytes })), true)
     tool.loadOptions().then(
       (view) => setOptionsView(() => view),
-      () => setMessages([messageFor('inesperado')]),
+      (error) => setMessages([toAppError(error).message]),
     )
     return () => {
       leaving.current.abort()
@@ -134,6 +130,7 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
       }
       const download = await toDownload(result)
       if (signal.aborted) return
+      session.use(files)
       url.current = URL.createObjectURL(new Blob([download.bytes as BlobPart], { type: download.mime }))
       setPhase({ name: 'resultado', result, download, url: url.current })
     } catch (cause) {

@@ -74,7 +74,8 @@ async function callWorker<T>(request: WorkerRequest, ctx: Context): Promise<T> {
       else if (data.type === 'done') resolve(data.result as T)
       else reject(new AppError(data.code, { fileName: data.fileName }))
     }
-    worker.onerror = (event) => reject(new AppError('inesperado', { cause: event }))
+    // Si lo que falla es la descarga del propio proceso, el aviso llega sin explicación.
+    worker.onerror = (event) => reject(new AppError(event.message ? 'inesperado' : 'recarga', { cause: event }))
     worker.onmessageerror = () => reject(new AppError('inesperado'))
     // Sin lista de transferencia, el navegador envía una copia de los bytes.
     worker.postMessage(request)

@@ -13,7 +13,7 @@ export const run: Run<SortOptions> = async (files, { sequence }, ctx) => {
   const { doc, warnings } = used.length === 1 ? await sortOne(used[0]!, sequence, nameAmong(files, used[0]!)) : await mix(used, sequence, ctx)
   const bytes = await savePdf(doc)
   ctx.progress(used.length + 1, used.length + 1)
-  return { files: [{ name: `${baseName(files[0]!.name)}_ordenado.pdf`, mime: 'application/pdf', bytes }], warnings }
+  return { files: [{ name: `${baseName(used[0]!.name)}_ordenado.pdf`, mime: 'application/pdf', bytes }], warnings }
 }
 
 /** Con un solo archivo no se copia nada: conserva sus campos y su índice lateral. */
