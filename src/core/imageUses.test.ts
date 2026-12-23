@@ -94,6 +94,22 @@ test('deja fuera las imágenes que se usan también donde no se pueden medir', a
   expect(sizeOf('Cortada')).toBeUndefined()
 })
 
+test('deja fuera lo que una trama dibuja con la misma lista que la página', async () => {
+  const { doc, addPage, form, sizeOf } = await setUp(['Comun'])
+  const resources = addPage('q 20 0 0 20 0 0 cm /Comun Do Q').node.Resources()!
+  const pattern = form('q 400 0 0 400 0 0 cm /Comun Do Q', { Type: 'Pattern', PatternType: 1, Resources: doc.context.register(resources) })
+  resources.set(PDFName.of('Pattern'), doc.context.obj({ P0: pattern }))
+  expect(sizeOf('Comun')).toBeUndefined()
+})
+
+test('si hay demasiados dibujos unos dentro de otros, no mide ninguno', async () => {
+  const { images, addPage, form, sizeOf } = await setUp(['Im'])
+  let inner = form('/Im Do', { Resources: { XObject: { Im: images.Im! } } })
+  for (let i = 0; i < 3000; i++) inner = form('/Fm Do', { Resources: { XObject: { Fm: inner } } })
+  addPage('/Fm Do', { XObject: { Fm: inner } })
+  expect(sizeOf('Im')).toBeUndefined()
+})
+
 test('no se queda atrapado en un dibujo que se contiene a sí mismo', async () => {
   const { doc, images, addPage, form, sizeOf } = await setUp(['Im'])
   const list = doc.context.obj({ Im: images.Im! })

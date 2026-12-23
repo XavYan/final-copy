@@ -233,7 +233,7 @@ export type SourceImage =
 export function readImage(stream: PDFRawStream): SourceImage | null
 ```
 
-- [ ] Escribir las pruebas de `imageUses`:
+- [x] Escribir las pruebas de `imageUses`:
 
 ```ts
 expect(usoDe(logo)).toEqual({ width: 300, height: 150 }) // a 60 × 30 en una página y a 300 × 150 en otra
@@ -243,10 +243,10 @@ expect(uses.has(sinUsar)).toBe(false)
 expect(usoDe(trasTextoConParentesis)).toEqual({ width: 80, height: 40 }) // «(\) Q /Im0 Do)» es texto
 ```
 
-- [ ] Programar `imageUses` leyendo el contenido de cada página: operadores `q`, `Q`, `cm` y `Do`, con los formularios anidados. Los textos, las cadenas hexadecimales y las imágenes en línea se saltan enteros.
-- [ ] Escribir las pruebas de `readImage`: RGB, gris, paleta y RGB con predictor PNG dan los píxeles esperados; un JPG devuelve sus bytes sin EXIF ni perfil de color.
-- [ ] Programar `readImage`. Devuelve `null` con CMYK, JPEG 2000, JBIG2, CCITT, máscaras de un color, más o menos de 8 bits por canal, `Decode`, `Mask` por color o `SMask` con `Matte`.
-- [ ] Pasar las pruebas y guardar.
+- [x] Programar `imageUses` leyendo el contenido de cada página: operadores `q`, `Q`, `cm` y `Do`, con los formularios anidados. Los textos, las cadenas hexadecimales y las imágenes en línea se saltan enteros.
+- [x] Escribir las pruebas de `readImage`: RGB, gris, paleta y RGB con predictor PNG dan los píxeles esperados; un JPG devuelve sus bytes sin EXIF ni perfil de color.
+- [x] Programar `readImage`. Devuelve `null` con CMYK, JPEG 2000, JBIG2, CCITT, máscaras de un color, más o menos de 8 bits por canal, `Decode`, `Mask` por color o `SMask` con `Matte`.
+- [x] Pasar las pruebas y guardar.
 
 ### Tarea 5. Comprimir PDF
 

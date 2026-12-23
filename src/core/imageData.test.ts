@@ -1,5 +1,5 @@
 import { deflateSync } from 'node:zlib'
-import { PDFDocument, PDFHexString, PDFRawStream } from '@cantoo/pdf-lib'
+import { PDFDocument, PDFHexString, PDFRawStream, PDFString } from '@cantoo/pdf-lib'
 import { expect, test } from 'vitest'
 import { colorAt, jpegSize, makeImage, pixelsOfImage, withOrientation } from '../../tests/fixtures/image'
 import { readImage } from './imageData'
@@ -74,6 +74,7 @@ test('no toca lo que no sabría guardar igual', () => {
     [new Uint8Array(2), { ImageMask: true, BitsPerComponent: 1 }],
     [new Uint8Array(2), { ColorSpace: 'DeviceGray', BitsPerComponent: 1 }],
     [new Uint8Array(24), { BitsPerComponent: 16 }],
+    [rgb.subarray(0, 4), { ColorSpace: ['Indexed', 'DeviceRGB', 1, PDFString.of('abc\\\r\ndef')] }],
     [rgb, { Decode: [1, 0, 1, 0, 1, 0] }],
     [rgb, { Mask: [0, 0, 0, 0, 0, 0] }],
     [rgb, { SMask: matte }],

@@ -13,6 +13,7 @@ type Step = { do: 'q' | 'Q' } | { do: 'cm'; matrix: Matrix } | { do: 'Do'; name:
 
 /** Un archivo hecho para tardar puede repetir dibujos dentro de dibujos sin fin. */
 const maxSteps = 5_000_000
+const maxDepth = 100
 
 /**
  * Por cada imagen, el mayor tamaño al que se ve, en puntos. Las que no se pueden
@@ -62,6 +63,8 @@ export function imageUses(doc: PDFDocument): Map<PDFRef, Size> {
   }
 
   const drawForm = (form: PDFRawStream, outer: PDFDict | undefined, matrix: Matrix, inside: PDFObject[]) => {
+    if (inside.length > maxDepth) left = 0
+    if (left <= 0) return
     // Un dibujo sin recursos propios usa los de quien lo contiene.
     draw(stepsOf(form), dictAt(form.dict, 'Resources') ?? outer, multiply(matrixOf(form.dict), matrix), [...inside, form])
   }
@@ -109,6 +112,9 @@ function pageSteps(contents: PDFObject | undefined, stepsOf: (stream: PDFObject 
 function otherwiseUsed({ context }: PDFDocument, followed: Set<PDFDict>, unknown: Set<PDFDict>): Set<PDFRef> {
   const found = new Set<PDFRef>()
   const visit = (object: PDFObject): void => {
+    // Una trama puede usar la misma lista que la página, y dibujar más grande lo que hay en ella.
+    const list = dictAt(dictAt(unseenDrawing(object), 'Resources'), 'XObject')
+    for (const value of list?.values() ?? []) if (value instanceof PDFRef) found.add(value)
     if (object instanceof PDFDict && followed.has(object) && !unknown.has(object)) return
     for (const value of valuesOf(object)) {
       if (value instanceof PDFRef) found.add(value)
@@ -117,6 +123,15 @@ function otherwiseUsed({ context }: PDFDocument, followed: Set<PDFDict>, unknown
   }
   for (const [, object] of context.enumerateIndirectObjects()) visit(object)
   return found
+}
+
+/** Lo que se dibuja sin que la página lo diga con una orden «Do»: una trama, las letras de una fuente o una transparencia. */
+function unseenDrawing(object: PDFObject): PDFDict | undefined {
+  const dict = object instanceof PDFRawStream ? object.dict : object
+  if (!(dict instanceof PDFDict)) return undefined
+  if (dict.has(name('PatternType')) || dict.has(name('CharProcs'))) return dict
+  const group = dict.has(name('S')) ? dict.lookup(name('G')) : undefined
+  return group instanceof PDFRawStream ? group.dict : undefined
 }
 
 function appearancesOf(annotation: PDFDict): PDFRawStream[] {

@@ -53,6 +53,8 @@ function colorsOf(space: PDFObject | undefined): Colors | null {
   const [base, last, table] = [colorsOf(space.lookup(1)), space.lookup(2), space.lookup(3)]
   const bytes = table instanceof PDFRawStream ? plainData(table) : table instanceof PDFString || table instanceof PDFHexString ? table.asBytes() : undefined
   if (!base || base.palette || !(last instanceof PDFNumber) || !bytes) return null
+  // pdf-lib lee mal los saltos de línea de algunos textos, y entonces sobran datos y los colores se corren.
+  if (table instanceof PDFString && bytes.length > (last.asNumber() + 1) * base.count) return null
   return { count: 1, palette: { table: bytes, count: base.count, last: last.asNumber() } }
 }
 
