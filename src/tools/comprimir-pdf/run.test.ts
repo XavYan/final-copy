@@ -53,10 +53,14 @@ test('con varios, el que no se reduce va tal cual en el ZIP', async () => {
   expect(result.files[0]!.bytes).toEqual(text)
   expect(result.notes).toHaveLength(1)
   expect(result.warnings).toEqual([
-    'No se ha podido reducir texto.pdf. En el resultado está tal cual.',
     'foto.pdf tenía contraseña y el resultado no la tiene.',
+    'No se ha podido reducir texto.pdf. En el resultado está tal cual.',
   ])
   expect(await textOf(result.files[1]!.bytes)).toEqual(['Foto 1'])
+
+  const same = await compress([files[1]!, file(text, 'foto_comprimido.pdf')])
+  expect(same.files.map(({ name }) => name)).toEqual(['foto_comprimido.pdf', 'foto_comprimido (2).pdf'])
+  expect(same.warnings.at(-1)).toBe('No se ha podido reducir foto_comprimido.pdf. En el resultado está tal cual, como foto_comprimido (2).pdf.')
 
   const none = await compress([files[0]!, { ...files[0]!, id: 'otro' }])
   expect(none.files).toEqual([])

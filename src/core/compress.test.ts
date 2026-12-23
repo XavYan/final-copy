@@ -95,6 +95,46 @@ test('conserva la transparencia', async () => {
   expect(difference(before, await pixelsOf(await doc.save()))).toBeLessThan(0.02)
 })
 
+test.each<Level>(['baja', 'recomendada', 'extrema'])('el color que ocultaba la transparencia no mancha los bordes, en el nivel %s', async (level) => {
+  // Rayas finas, naranjas y azules, sobre un fondo transparente con negro debajo.
+  const [width, height] = [800, 400]
+  const colorOf = (x: number, y: number) => (x % 40 < 5 ? (y < 200 ? [240, 150, 40] : [40, 110, 220]) : undefined)
+  const points = Array.from({ length: width * height }, (_, i) => colorOf(i % width, Math.floor(i / width)))
+  const { doc, ref } = await withImage(Uint8Array.from(points.flatMap((color) => color ?? [0, 0, 0])), { Width: width, Height: height })
+  const mask = Uint8Array.from(points, (color) => (color ? 255 : 0))
+  const soft = doc.context.flateStream(mask, { Type: 'XObject', Subtype: 'Image', Width: width, Height: height, BitsPerComponent: 8, ColorSpace: 'DeviceGray' })
+  streamAt(doc, ref).dict.set(PDFName.of('SMask'), doc.context.register(soft))
+  await compressPdf(doc, level, canvasCodec, quiet)
+  const { stream, size, get } = imageAt(doc, ref)
+  expect(get('Filter')).toBe('/DCTDecode')
+  const { data } = await pixelsOfImage(stream.contents)
+  let worst = 0
+  for (let y = 0; y < height; y++) {
+    // Junto al cambio de color, el propio JPG los mezcla.
+    if (Math.abs(y - 200) < 60) continue
+    for (let x = 0; x < width; x++) {
+      const color = colorOf(x, y)
+      if (!color) continue
+      const at = (Math.floor((y * size[1]!) / height) * size[0]! + Math.floor((x * size[0]!) / width)) * 4
+      worst = Math.max(worst, ...color.map((value, c) => Math.abs(value - data[at + c]!)))
+    }
+  }
+  expect(worst).toBeLessThan(20)
+})
+
+test('no toca una imagen si no sabe leer qué parte se ve', async () => {
+  for (const [key, dict] of [
+    ['Mask', { ImageMask: true, BitsPerComponent: 1 }],
+    ['SMask', { BitsPerComponent: 1, ColorSpace: 'DeviceGray' }],
+  ] as const) {
+    const { doc, ref } = await withImage(makeImage('jpeg', 800, 400), { Filter: 'DCTDecode', Width: 800, Height: 400 })
+    const mask = doc.context.flateStream(new Uint8Array(1), { Type: 'XObject', Subtype: 'Image', Width: 1, Height: 1, ...dict })
+    streamAt(doc, ref).dict.set(PDFName.of(key), doc.context.register(mask))
+    expect(await compressPdf(doc, 'extrema', canvasCodec, quiet)).toEqual({ skipped: 0 })
+    expect(imageAt(doc, ref).size).toEqual([800, 400])
+  }
+})
+
 test('no toca los colores de imprenta, ni cuenta un fallo por ellos', async () => {
   const data = Uint8Array.from({ length: 200 * 100 * 4 }, (_, i) => (i * 7) % 256)
   const { doc, ref } = await withImage(data, { ColorSpace: 'DeviceCMYK', Width: 200, Height: 100 })

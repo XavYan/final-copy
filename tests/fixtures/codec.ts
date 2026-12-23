@@ -1,19 +1,14 @@
-import { createCanvas, loadImage } from '@napi-rs/canvas'
-import type { JpegCodec } from '../../src/core/jpegCodec'
+import { type Canvas, createCanvas, ImageData, loadImage } from '@napi-rs/canvas'
+import { codecWith } from '../../src/core/jpegCodec'
 
-/** Hace en las pruebas lo que en la web hace el lienzo del navegador. */
-export const canvasCodec: JpegCodec = async (image, width, height, quality) => {
-  const canvas = createCanvas(width, height)
-  const context = canvas.getContext('2d')
-  context.imageSmoothingQuality = 'high'
-  if (image.kind === 'jpeg') context.drawImage(await loadImage(Buffer.from(image.bytes)), 0, 0, width, height)
-  else {
-    const source = createCanvas(image.width, image.height)
-    const pixels = source.getContext('2d')
-    const data = pixels.createImageData(image.width, image.height)
-    data.data.set(image.rgba)
-    pixels.putImageData(data, 0, 0)
-    context.drawImage(source, 0, 0, width, height)
-  }
-  return new Uint8Array(canvas.toBuffer('image/jpeg', Math.round(quality * 100)))
-}
+/** El mismo código que en la web, con un lienzo que funciona sin navegador. */
+export const canvasCodec = codecWith({
+  async open(image) {
+    if (image.kind === 'jpeg') return { source: (await loadImage(Buffer.from(image.bytes))) as never, close() {} }
+    const canvas = createCanvas(image.width, image.height)
+    canvas.getContext('2d').putImageData(new ImageData(image.rgba, image.width, image.height), 0, 0)
+    return { source: canvas as never, close() {} }
+  },
+  create: (width, height) => createCanvas(width, height) as never,
+  encode: async (canvas, quality) => new Uint8Array((canvas as unknown as Canvas).toBuffer('image/jpeg', Math.round(quality * 100))),
+})

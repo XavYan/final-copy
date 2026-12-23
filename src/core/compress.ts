@@ -41,12 +41,16 @@ async function reduceImage({ context }: PDFDocument, ref: PDFRef, size: Size, le
   const stream = context.lookup(ref)
   if (!(stream instanceof PDFRawStream)) return
   const image = readImage(stream)
+  const soft = stream.dict.lookup(name('SMask'))
+  const mask = soft instanceof PDFRawStream ? readImage(soft) : undefined
+  // Si no se sabe qué parte se ve, el color de la que no se ve mancharía los bordes.
+  if (mask === null || stream.dict.has(name('Mask'))) return
   if (!image || !(size.width > 0 && size.height > 0)) return
   const { dpi, quality } = levels[level]
   // Sin deformarla: se queda con la resolución justa en el lado que va más apretado.
   const scale = Math.min(1, Math.max((size.width / 72) * dpi / image.width, (size.height / 72) * dpi / image.height))
   const [width, height] = [image.width, image.height].map((side) => Math.max(1, Math.round(side * scale))) as [number, number]
-  const jpeg = await codec(image, width, height, quality)
+  const jpeg = await codec(image, width, height, quality, mask)
 
   const dict = stream.dict.clone(context)
   for (const key of ['DecodeParms', 'Decode', 'Length']) dict.delete(name(key))
