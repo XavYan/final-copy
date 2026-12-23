@@ -144,7 +144,7 @@ export interface ProtectOptions {
 
 De 1 a 20 archivos, todos con la misma contraseña. Resultado: `{archivo}_protegido.pdf`, o `protegidos.zip`. Botón: «Proteger y descargar».
 
-- [ ] Escribir las pruebas de `validate`, en este orden de prioridad:
+- [x] Escribir las pruebas de `validate`, en este orden de prioridad:
 
 | Caso | Mensaje |
 | --- | --- |
@@ -155,7 +155,7 @@ De 1 a 20 archivos, todos con la misma contraseña. Resultado: `{archivo}_proteg
 | `owner` igual que `open` | La contraseña de permisos tiene que ser distinta de la de apertura. |
 | Más de 127 bytes en UTF-8 | La contraseña es demasiado larga. |
 
-- [ ] Escribir las pruebas del proceso, con `permissionsOf` como ayuda que usa `getPermissions()` de PDF.js:
+- [x] Escribir las pruebas del proceso, con `permissionsOf` como ayuda que usa `getPermissions()` de PDF.js:
 
 ```ts
 await expect(openPdf(file(out))).rejects.toMatchObject({ code: 'contrasena' })
@@ -168,10 +168,10 @@ expect(pdfa.warnings).toContain('oficio.pdf deja de cumplir la norma PDF/A, que 
 expect(tituloXmpDe(pdfa)).toBe('Oficio') // solo se quita la marca de PDF/A
 ```
 
-- [ ] Programar `run` con `doc.encrypt`. Al permitir imprimir se pasa `printing: 'highResolution'`, porque `true` solo permite baja calidad. «No permitir editar» niega `modifying`, `annotating`, `fillingForms` y `documentAssembly`. `contentAccessibility` siempre es `true`.
-- [ ] Programar `dropPdfaClaim`, que quita del XMP las propiedades `pdfaid:`, como elemento o como atributo. Sin eso, pdf-lib se niega a cifrar.
-- [ ] Programar las opciones. Textos fijos: «Si olvidas la contraseña, no se puede recuperar.» y «Algunos lectores de PDF ignoran estas restricciones.» La contraseña de permisos solo aparece si hay alguna restricción.
-- [ ] Escribir `e2e/proteger.spec.ts`: proteger, seguir con Desbloquear, escribir la contraseña y leer el texto. Pasar las pruebas y guardar.
+- [x] Programar `run` con `doc.encrypt`. Al permitir imprimir se pasa `printing: 'highResolution'`, porque `true` solo permite baja calidad. «No permitir editar» niega `modifying`, `annotating`, `fillingForms` y `documentAssembly`. `contentAccessibility` siempre es `true`.
+- [x] Programar `dropPdfaClaim`, que quita del XMP las propiedades `pdfaid:`, como elemento o como atributo. Sin eso, pdf-lib se niega a cifrar.
+- [x] Programar las opciones. Textos fijos: «Si olvidas la contraseña, no se puede recuperar.» y «Algunos lectores de PDF ignoran estas restricciones.» La contraseña de permisos solo aparece si hay alguna restricción.
+- [x] Escribir `e2e/proteger.spec.ts`: proteger, seguir con Desbloquear, escribir la contraseña y leer el texto. Pasar las pruebas y guardar.
 
 ### Tarea 3. Reparar PDF
 

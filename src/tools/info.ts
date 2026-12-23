@@ -62,6 +62,13 @@ export const toolInfos = [
     icon: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.500-2M12 15v2',
     keywords: ['contraseña', 'clave', 'quitar', 'restricciones', 'permisos', 'abrir'],
   },
+  {
+    id: 'proteger-pdf',
+    name: 'Proteger PDF',
+    group: 'Seguridad',
+    icon: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
+    keywords: ['contraseña', 'clave', 'cifrar', 'bloquear', 'restricciones', 'permisos', 'imprimir', 'copiar'],
+  },
 ] as const satisfies ToolInfo[]
 
 export type ToolId = (typeof toolInfos)[number]['id']

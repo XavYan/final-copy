@@ -1,6 +1,6 @@
 import { PDFArray, PDFDict, PDFHexString, PDFName, PDFParser, type PDFObject, PDFRawStream, PDFRef, PDFString } from '@cantoo/pdf-lib'
 import { AppError } from './errors'
-import { dictAt, name } from './objects'
+import { dictAt, name, toHex } from './objects'
 
 /**
  * Arregla cómo lee pdf-lib algunos PDF. Sin esto:
@@ -79,6 +79,8 @@ function numbersIn(data: Uint8Array): Map<string, number> {
 
 class DecryptingReader extends Reader {
   private readonly keys: Keys
+  /** Cada texto descifrado, con el que había en el archivo. */
+  private readonly originals = new WeakMap<PDFObject, PDFObject>()
 
   constructor([bytes, speed, strict, warn, capNumbers, keys, incremental]: Args) {
     // Con esta clave de paso, pdf-lib lee todo tal cual. Lo descifrado se decide aquí.
@@ -100,7 +102,17 @@ class DecryptingReader extends Reader {
   private decryptText(text: PDFString | PDFHexString, ref?: PDFRef): PDFString | PDFHexString {
     if (!ref) return text
     const plain = this.ciphers(ref).StringCipherConstructor().decryptBlock(text.asBytes(), true)
-    return PDFHexString.of(Array.from(plain, (byte) => byte.toString(16).padStart(2, '0')).join(''))
+    const result = toHex(plain)
+    this.originals.set(result, text)
+    return result
+  }
+
+  protected override parseDict(ref?: PDFRef): PDFDict {
+    const dict = super.parseDict(ref)
+    // Una firma digital no va cifrada, aunque sí el resto de sus datos.
+    const signature = dict.has(name('ByteRange')) && this.originals.get(dict.get(name('Contents'))!)
+    if (signature) dict.set(name('Contents'), signature)
+    return dict
   }
 
   protected override parseDictOrStream(ref?: PDFRef): ReturnType<PDFParser['parseDictOrStream']> {

@@ -31,6 +31,14 @@ const prepare: Record<ToolId, (page: Page) => Promise<void>> = {
   'pdf-a-jpg': onePdf,
   'desbloquear-pdf': async (page) =>
     choose(page, upload('informe.pdf', await makePdf({ pages: 2, ownerPassword: 'jefe' }))),
+  'proteger-pdf': async (page) => {
+    await onePdf(page)
+    // Con todo a la vista, para comprobar también que cabe.
+    await page.getByLabel('No permitir imprimir').check()
+    for (const label of ['Contraseña de permisos', 'Repite la contraseña de permisos']) {
+      await page.getByLabel(label, { exact: true }).fill('jefe')
+    }
+  },
 }
 
 export const tools = Object.entries(prepare).map(([id, ready]) => ({ id, ready }))

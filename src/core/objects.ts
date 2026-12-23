@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFName, type PDFObject, PDFStream } from '@cantoo/pdf-lib'
+import { PDFArray, PDFDict, PDFHexString, PDFName, type PDFObject, PDFStream } from '@cantoo/pdf-lib'
 
 /** Lecturas que no fallan si el PDF trae algo de otro tipo, cosa frecuente. */
 
@@ -30,4 +30,8 @@ export function valuesOf(object: PDFObject): PDFObject[] {
 
 export function isWidget(annotation: unknown): annotation is PDFDict {
   return annotation instanceof PDFDict && annotation.lookup(name('Subtype')) === name('Widget')
+}
+
+export function toHex(bytes: Uint8Array): PDFHexString {
+  return PDFHexString.of(Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(''))
 }

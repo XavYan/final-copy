@@ -318,6 +318,18 @@ a.icon-button:hover {
   font-weight: 400;
 }
 
+.password {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.password [aria-pressed='true'] {
+  background: var(--petrol);
+  color: #fff;
+}
+
 .error,
 .messages p {
   padding: 10px 14px;

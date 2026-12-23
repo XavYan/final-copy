@@ -1,8 +1,8 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 
 /** Lee el texto de cada página con PDF.js, una librería distinta de la que crea los PDF. */
-export async function textOf(bytes: Uint8Array): Promise<string[]> {
-  const task = getDocument({ data: bytes.slice(), verbosity: 0 })
+export async function textOf(bytes: Uint8Array, password = ''): Promise<string[]> {
+  const task = getDocument({ data: bytes.slice(), password, verbosity: 0 })
   const doc = await task.promise
   const texts: string[] = []
   for (let n = 1; n <= doc.numPages; n++) {
@@ -46,3 +46,11 @@ export function difference(a: ImageDataLike, b: ImageDataLike): number {
 }
 
 type ImageDataLike = Pick<ImageData, 'data' | 'width' | 'height'>
+
+/** Lo que permite hacer un PDF abierto con esta contraseña, o null si permite todo. */
+export async function permissionsOf(bytes: Uint8Array, password = ''): Promise<number[] | null> {
+  const task = getDocument({ data: bytes.slice(), password, verbosity: 0 })
+  const permissions = await (await task.promise).getPermissions()
+  await task.destroy()
+  return permissions && [...permissions]
+}

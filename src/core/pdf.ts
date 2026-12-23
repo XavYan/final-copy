@@ -16,6 +16,7 @@ import {
   PDFRef,
   UnsupportedEncodingError,
 } from '@cantoo/pdf-lib'
+import { latin1 } from './bytes'
 import { passwordForms, useOwnReader } from './reader'
 import { AppError, isMemoryError } from './errors'
 import type { InputFile } from './types'
@@ -248,8 +249,4 @@ function lastIndexOf(bytes: Uint8Array, text: string): number {
     at = at === 0 ? -1 : bytes.lastIndexOf(codes[0]!, at - 1)
   }
   return at
-}
-
-function latin1(bytes: Uint8Array): string {
-  return new TextDecoder('latin1').decode(bytes)
 }
