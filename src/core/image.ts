@@ -22,19 +22,27 @@ export function plainImage({ bytes, mime }: Pick<InputFile, 'bytes' | 'mime'>): 
 }
 
 function plainJpeg(bytes: Uint8Array): PlainImage {
-  const view = viewOf(bytes)
   const parts = [bytes.subarray(0, 2)]
   let orientation = 1
-  for (let at = 2; ; ) {
-    // Entre bloques puede haber relleno.
-    while (view.getUint8(at) !== 0xff || view.getUint8(at + 1) === 0xff) at++
-    const marker = view.getUint8(at + 1)
-    if (marker === 0xda) return { bytes: join([...parts, bytes.subarray(at, endOfJpeg(bytes, at))]), orientation }
-    const end = at + 2 + view.getUint16(at + 2)
-    if (marker === 0xe1 && view.getUint32(at + 4) === 0x45786966) orientation = readOrientation(bytes.subarray(at + 10, end))
+  for (const { marker, start, end } of jpegBlocks(bytes)) {
+    if (marker === 0xe1 && viewOf(bytes).getUint32(start + 4) === 0x45786966) orientation = readOrientation(bytes.subarray(start + 10, end))
     // APP1 y APP13 llevan los datos de la foto. Los demás pueden hacer falta para los colores.
-    if (marker !== 0xe1 && marker !== 0xed) parts.push(bytes.subarray(at, end))
-    at = end
+    if (marker !== 0xe1 && marker !== 0xed) parts.push(bytes.subarray(start, end))
+  }
+  return { bytes: join(parts), orientation }
+}
+
+/** Los bloques de un JPG. El último lleva los píxeles. */
+export function* jpegBlocks(bytes: Uint8Array): Generator<{ marker: number; start: number; end: number }> {
+  const view = viewOf(bytes)
+  for (let start = 2; ; ) {
+    // Entre bloques puede haber relleno.
+    while (view.getUint8(start) !== 0xff || view.getUint8(start + 1) === 0xff) start++
+    const marker = view.getUint8(start + 1)
+    const end = marker === 0xda ? endOfJpeg(bytes, start) : start + 2 + view.getUint16(start + 2)
+    yield { marker, start, end }
+    if (marker === 0xda) return
+    start = end
   }
 }
 
@@ -89,7 +97,7 @@ function readOrientation(exif: Uint8Array): number {
 
 const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 
-function join(parts: Uint8Array[]): Uint8Array {
+export function join(parts: Uint8Array[]): Uint8Array {
   const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
   let at = 0
   for (const part of parts) {
