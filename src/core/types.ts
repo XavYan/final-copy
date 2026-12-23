@@ -11,6 +11,8 @@ export interface InputFile {
   pageCount?: number
   /** Ancho y alto de cada página, tal como se ve. */
   pageSizes?: [number, number][]
+  /** Ancho y alto en píxeles, si es una imagen, tal como se ve. */
+  imageSize?: [number, number]
 }
 
 export interface OutputFile {

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useRef } from 'preact/hooks'
 import { nameAmong } from '../core/files'
 import type { RenderDoc } from '../core/render'
 import type { InputFile } from '../core/types'
+import { LazyCanvas } from './LazyCanvas'
+import { SortableGrid } from './SortableGrid'
 import { useAnnouncer } from './useAnnouncer'
 import { Icon, icons } from './Icon'
-import { useArrange, useReorder } from './useReorder'
 
 export interface PageItem {
   key: string
@@ -47,7 +48,9 @@ export function PageGrid({ items, mark, onToggle, onRange }: Props) {
             aria-label={`Página ${item.page}`}
             onClick={(event) => press(item, i, event.shiftKey)}
           >
-            <Thumbnail item={item} docs={docs} />
+            <span class="thumbnail">
+              <Thumbnail item={item} docs={docs} />
+            </span>
             <span class="page-number">
               {item.selected && <Icon path={mark === 'remove' ? icons.remove : icons.check} size={18} />}
               {item.page}
@@ -77,7 +80,9 @@ export function PlanGrid({ file, groups }: PlanProps) {
         const own = places.get(page)
         return (
           <li key={page} data-group={own && (own[0]! % 2 === 1 ? 'odd' : 'even')}>
-            <Thumbnail item={{ key: String(page), file, page, rotate: 0 }} docs={docs} />
+            <span class="thumbnail">
+              <Thumbnail item={{ key: String(page), file, page, rotate: 0 }} docs={docs} />
+            </span>
             <p class="page-number">
               {page}
               {own && groups.length > 1 && <span class="source">PDF {own.join(', ')}</span>}
@@ -89,62 +94,40 @@ export function PlanGrid({ file, groups }: PlanProps) {
   )
 }
 
-interface SortableProps {
+interface SortablePagesProps {
   files: InputFile[]
   items: Omit<PageItem, 'selected'>[]
   onMove(from: number, to: number): void
   onRemove(index: number): void
 }
 
-/** Páginas que se ordenan arrastrando o con los botones de cada una. */
-export function SortableGrid({ files, items, onMove, onRemove }: SortableProps) {
+/** Páginas de uno o varios PDF que se ordenan. */
+export function SortablePages({ files, items, onMove, onRemove }: SortablePagesProps) {
   const docs = useRenderDocs(items.map((item) => item.file))
-  const [announcer, say] = useAnnouncer()
   const several = new Set(items.map((item) => item.file.id)).size > 1
-  const label = ({ page, file }: SortableProps['items'][number]) => (several ? `${page} de ${nameAmong(files, file)}` : `${page}`)
-  const moveTo = (from: number, to: number) => {
-    onMove(from, to)
-    say(`Página ${label(items[from]!)}, posición ${to + 1} de ${items.length}`)
-  }
-  const drag = useReorder(moveTo)
-  const { list, step, remove } = useArrange(items.map((item) => item.key), moveTo, (index) => {
-    onRemove(index)
-    say(`Página ${label(items[index]!)} quitada`)
-  })
-
   return (
-    <>
-      <ul class="pages with-buttons sortable" aria-label="Páginas" ref={list} tabIndex={-1}>
-        {items.length === 0 && <li class="none">Has quitado todas las páginas.</li>}
-        {items.map((item, i) => (
-          <li key={item.key} data-key={item.key} {...drag(i)}>
-            <Thumbnail item={item} docs={docs} />
-            <p class="page-number">
+    <SortableGrid
+      label="Páginas"
+      empty="Has quitado todas las páginas."
+      items={items.map((item) => {
+        const source = nameAmong(files, item.file)
+        const number = several ? `${item.page} de ${source}` : item.page
+        return {
+          key: item.key,
+          title: `Página ${number}`,
+          object: `la página ${number}`,
+          thumbnail: <Thumbnail item={item} docs={docs} />,
+          caption: (
+            <>
               {item.page}
-              {several && <span class="source">{nameAmong(files, item.file)}</span>}
-            </p>
-            <div class="page-buttons">
-              <button type="button" class="icon-button" disabled={i === 0} aria-label={`Mover antes la página ${label(item)}`} onClick={() => step(i, -1)}>
-                <Icon path={icons.back} size={20} />
-              </button>
-              <button
-                type="button"
-                class="icon-button"
-                disabled={i === items.length - 1}
-                aria-label={`Mover después la página ${label(item)}`}
-                onClick={() => step(i, 1)}
-              >
-                <Icon path={icons.forward} size={20} />
-              </button>
-              <button type="button" class="icon-button" aria-label={`Quitar la página ${label(item)}`} onClick={() => remove(i)}>
-                <Icon path={icons.remove} size={20} />
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {announcer}
-    </>
+              {several && <span class="source">{source}</span>}
+            </>
+          ),
+        }
+      })}
+      onMove={onMove}
+      onRemove={onRemove}
+    />
   )
 }
 
@@ -174,7 +157,9 @@ export function TurnGrid({ fileName, items, onTurn }: TurnProps) {
       <ul class="pages with-buttons">
         {items.map((item, i) => (
           <li key={item.key} data-turned={item.rotate || undefined}>
-            <Thumbnail item={item} docs={docs} />
+            <span class="thumbnail">
+              <Thumbnail item={item} docs={docs} />
+            </span>
             <p class="page-number">
               {item.page}
               {item.rotate !== 0 && <span class="turned">{item.rotate}°</span>}
@@ -225,45 +210,12 @@ function useRenderDocs(files: InputFile[]): Docs {
   }
 }
 
-/** Solo tiene un lienzo mientras está cerca de la pantalla, para no agotar la memoria. */
-export function Thumbnail({ item, docs }: { item: Omit<PageItem, 'selected'>; docs: Docs }) {
-  const box = useRef<HTMLSpanElement>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const [near, setNear] = useState(false)
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => {
-    const observer = new IntersectionObserver((entries) => setNear(entries.at(-1)!.isIntersecting), { rootMargin: '160px' })
-    observer.observe(box.current!)
-    return () => observer.disconnect()
-  }, [])
-
-  useEffect(() => {
-    if (!near) return
-    const target = canvas.current!
-    const controller = new AbortController()
-    const draw = async () => {
-      const doc = await docs(item.file)
-      const [width, height] = await doc.size(item.page)
-      controller.signal.throwIfAborted()
-      const side = box.current!.clientWidth * Math.min(devicePixelRatio, 2)
-      await doc.draw(item.page, target, side * Math.min(1, width / height), controller.signal)
-      target.dataset.drawn = ''
-    }
-    draw().catch(() => {
-      if (!controller.signal.aborted) setFailed(true)
-    })
-    return () => {
-      controller.abort()
-      // Safari en iPhone no libera la memoria del lienzo hasta que mide cero.
-      target.width = target.height = 0
-    }
-  }, [near, item.file, item.page])
-
-  return (
-    <span class="thumbnail" ref={box}>
-      {near && !failed && <canvas ref={canvas} style={{ transform: `rotate(${item.rotate}deg)` }} />}
-      {failed && 'Sin vista previa'}
-    </span>
-  )
+export function Thumbnail({ item: { file, page, rotate }, docs }: { item: Omit<PageItem, 'selected'>; docs: Docs }) {
+  const draw = async (canvas: HTMLCanvasElement, side: number, signal: AbortSignal) => {
+    const doc = await docs(file)
+    const [width, height] = await doc.size(page)
+    signal.throwIfAborted()
+    await doc.draw(page, canvas, side * Math.min(1, width / height), signal)
+  }
+  return <LazyCanvas draw={draw} source={[file, page]} style={{ transform: `rotate(${rotate}deg)` }} />
 }

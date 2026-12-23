@@ -723,6 +723,11 @@ h2:focus {
   opacity: 0;
 }
 
+.tabs legend {
+  padding: 0;
+  font-weight: 700;
+}
+
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -746,7 +751,14 @@ h2:focus {
   font-size: 14px;
 }
 
-.thumbnail canvas {
+.lazy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.thumbnail .lazy > canvas {
   position: absolute;
   inset: 0;
   margin: auto;
@@ -754,6 +766,18 @@ h2:focus {
   max-height: 100%;
   background: #fff;
   box-shadow: 0 0 0 1px var(--line);
+}
+
+.sheet {
+  position: relative;
+  display: block;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.thumbnail .sheet canvas {
+  background: none;
+  box-shadow: none;
 }
 
 .page-number {

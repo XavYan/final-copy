@@ -60,19 +60,25 @@ async function splitByPlan(file: InputFile, groups: number[][], ctx: RunContext)
 }
 
 async function splitBySize(file: InputFile, maxBytes: number, ctx: RunContext): Promise<Split> {
+  // Al volver a guardarlo puede ocupar menos, y entonces no hace falta dividirlo.
+  const whole = await splitByPlan(file, [pagesIn([1, file.pageCount!])], { ...ctx, progress() {} })
+  if (whole.pieces[0]!.bytes.length <= maxBytes) return whole
   const { doc, warnings } = await openForCopy(file)
   const total = doc.getPageCount()
+  const tooBig: number[] = []
   const pieces: Split['pieces'] = []
   // El primer intento supone que todas las páginas pesan igual, y los siguientes, que el resto se parece a lo anterior.
   let guess = Math.ceil((total * maxBytes) / file.bytes.length)
   for (let first = 1; first <= total; ) {
     const longest = await longestThatFits(doc, first, total, maxBytes, guess)
-    if (longest.bytes.length > maxBytes) warnings.push(`La página ${first} supera por sí sola el tamaño máximo.`)
+    if (longest.bytes.length > maxBytes) tooBig.push(first)
     pieces.push(longest)
     guess = longest.pages.length
     first += guess
     ctx.progress(first - 1, total)
   }
+  if (tooBig.length === 1) warnings.push(`La página ${tooBig[0]} supera por sí sola el tamaño máximo.`)
+  if (tooBig.length > 1) warnings.push(`Las páginas ${formatPages(tooBig)} superan por sí solas el tamaño máximo.`)
   return { pieces, warnings }
 }
 

@@ -74,6 +74,19 @@ test('por tamaño, una página demasiado grande sale sola y se avisa', async () 
   expect(warnings).toContain('La página 2 supera por sí sola el tamaño máximo.')
 })
 
+test('por tamaño, las páginas demasiado grandes se avisan juntas', async () => {
+  const { warnings } = await split(await heavy(9_000, 9_000, 100, 9_000), { mode: 'tamano', maxBytes: 5_000 })
+  expect(warnings).toEqual(['Las páginas 1-2,4 superan por sí solas el tamaño máximo.'])
+})
+
+test('por tamaño, si cabe entero no pierde los campos', async () => {
+  const bytes = await (await PDFDocument.load(await makePdf({ pages: 2, formValue: 'Himar' }))).save({ useObjectStreams: false })
+  const { names, warnings, files } = await split(file(bytes, 'ficha.pdf'), { mode: 'tamano', maxBytes: bytes.length - 1 })
+  expect(names).toEqual(['ficha_1-2.pdf'])
+  expect(warnings).toEqual([])
+  expect((await PDFDocument.load(files[0]!.bytes)).getForm().getFields()).toHaveLength(1)
+})
+
 test('por tamaño, encuentra tramos largos con pocos intentos', async () => {
   const input = await heavy(...Array(60).fill(3_000))
   const { files, texts } = await split(input, { mode: 'tamano', maxBytes: 80_000 })

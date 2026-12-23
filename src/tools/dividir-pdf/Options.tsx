@@ -38,6 +38,10 @@ function SplitForm({ files, value, onChange, onPick }: OptionsProps<SplitValue>)
     setKept((before) => ({ ...before, [next.mode]: next }))
     onChange(next)
   }
+  const open = (mode: Mode) => {
+    // La caja de páginas no guarda lo que no se entiende, así que su error tampoco vuelve.
+    onChange(mode === 'paginas' ? { ...kept.paginas, error: undefined } : kept[mode])
+  }
   const type = (next: SplitValue & { mode: keyof typeof texts }, text: string) => {
     setTexts((before) => ({ ...before, [next.mode]: text }))
     change(next)
@@ -53,7 +57,7 @@ function SplitForm({ files, value, onChange, onPick }: OptionsProps<SplitValue>)
           <legend class="hidden-text">Cómo se divide</legend>
           {tabs.map(({ label, modes }) => (
             <label key={label}>
-              <input type="radio" name="pestana" checked={modes.includes(value.mode)} onChange={() => onChange(kept[modes[0]!])} />
+              <input type="radio" name="pestana" checked={modes.includes(value.mode)} onChange={() => open(modes[0]!)} />
               {label}
             </label>
           ))}
@@ -62,11 +66,11 @@ function SplitForm({ files, value, onChange, onPick }: OptionsProps<SplitValue>)
           <fieldset class="choices">
             <legend class="hidden-text">Tipo de rango</legend>
             <label>
-              <input type="radio" name="rango" checked={value.mode === 'rangos'} onChange={() => onChange(kept.rangos)} />
+              <input type="radio" name="rango" checked={value.mode === 'rangos'} onChange={() => open('rangos')} />
               Rangos a medida
             </label>
             <label>
-              <input type="radio" name="rango" checked={value.mode === 'cada'} onChange={() => onChange(kept.cada)} />
+              <input type="radio" name="rango" checked={value.mode === 'cada'} onChange={() => open('cada')} />
               Cada varias páginas
             </label>
           </fieldset>
@@ -126,7 +130,7 @@ function SplitForm({ files, value, onChange, onPick }: OptionsProps<SplitValue>)
             error={value.error}
             onInput={(text) => {
               const ok = /^\s*(\d+([.,]\d*)?|[.,]\d+)?\s*$/.test(text)
-              const maxBytes = ok ? Math.floor(Number(text.replace(',', '.')) * 1_000_000) : 0
+              const maxBytes = ok ? toBytes(Number(text.replace(',', '.'))) : 0
               type({ mode: 'tamano', maxBytes, error: ok ? undefined : 'Escribe un número, como 2,5.' }, text)
             }}
           />
@@ -157,9 +161,13 @@ function SplitForm({ files, value, onChange, onPick }: OptionsProps<SplitValue>)
   )
 }
 
+/** De megas a bytes. Lo que no llega a un byte cuenta como uno, para distinguirlo de una caja vacía. */
+const toBytes = (megas: number) => (megas > 0 ? Math.max(1, Math.round(megas * 1_000_000)) : 0)
+
 function summary(value: SplitValue, count: number, size: number): ComponentChildren {
   if (value.mode === 'tamano') return `El documento ocupa ${formatSize(size)}. Al terminar sabrás cuántos PDF salen.`
-  if (count === 0) return ''
+  // Con todas las páginas en un PDF no hay nada que dividir, y el botón ya lo explica.
+  if (count === 0 || (value.mode === 'cada' && count === 1)) return ''
   return count === 1 ? 'Saldrá 1 PDF.' : `Saldrán ${count} PDF.`
 }
 

@@ -91,7 +91,7 @@ export function FileDrop({ accept, multiple, loaded, disabled, inputRef, onFiles
           <button type="button" class="primary" disabled={disabled} onClick={() => inputRef.current?.click()}>
             {label}
           </button>
-          <p class="drag-hint">O arrástra{multiple ? 'los' : 'lo'} hasta aquí</p>
+          <p class="drag-hint">O arrástra{pdf ? (multiple ? 'los' : 'lo') : 'las'} hasta aquí</p>
           <p class="privacy">
             <Icon path={icons.lock} size={18} />
             Tus archivos no salen de este dispositivo

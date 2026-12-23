@@ -1,5 +1,5 @@
 import type { OptionsProps } from '../../core/types'
-import { SortableGrid } from '../../ui/PageGrid'
+import { SortablePages } from '../../ui/PageGrid'
 import { ResetButton } from '../../ui/ResetButton'
 import { move } from '../../ui/useReorder'
 import { ordenarPaginas, type SortOptions } from './index'
@@ -11,7 +11,7 @@ export function Options({ files, value, onChange, onPick }: OptionsProps<SortOpt
   return (
     <>
       <section class="desk" aria-label="Páginas">
-        <SortableGrid
+        <SortablePages
           files={files}
           items={sequence.map(({ fileId, page }) => ({
             key: `${fileId}-${page}`,
