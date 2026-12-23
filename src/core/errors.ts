@@ -15,11 +15,14 @@ export function messageFor(code: ErrorCode): string {
 
 export class AppError extends Error {
   readonly code: ErrorCode
+  /** El archivo que falla, si hay varios y no se sabría cuál es. */
+  readonly fileName?: string
 
-  constructor(code: ErrorCode, options?: ErrorOptions) {
-    super(messageFor(code), options)
+  constructor(code: ErrorCode, { fileName, ...options }: ErrorOptions & { fileName?: string } = {}) {
+    super(fileName ? `${fileName}: ${messageFor(code)}` : messageFor(code), options)
     this.name = 'AppError'
     this.code = code
+    this.fileName = fileName
   }
 }
 

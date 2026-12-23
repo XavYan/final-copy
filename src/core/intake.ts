@@ -1,4 +1,5 @@
 import { AppError, isMemoryError, toAppError } from './errors'
+import { uprightSize, withBitmap } from './image'
 import { inspectInWorker } from './runner'
 import type { InputFile } from './types'
 
@@ -20,12 +21,9 @@ export function detectType(bytes: Uint8Array): string | null {
 }
 
 /** Comprueba que la imagen se puede abrir y da su tamaño ya derecho. */
-async function measureImage({ bytes, mime }: InputFile): Promise<[number, number]> {
+async function measureImage(file: InputFile): Promise<[number, number]> {
   try {
-    const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: mime }))
-    const size: [number, number] = [bitmap.width, bitmap.height]
-    bitmap.close()
-    return size
+    return await withBitmap(file, ({ width, height }, orientation) => uprightSize(orientation, width, height))
   } catch (cause) {
     throw new AppError(isMemoryError(cause) ? 'memoria' : 'no-valido', { cause })
   }

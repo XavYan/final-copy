@@ -6,12 +6,12 @@ import {
   pushGraphicsState,
 } from '@cantoo/pdf-lib'
 import { AppError, isMemoryError } from '../../core/errors'
-import { baseName } from '../../core/files'
-import { jpegOrientation } from '../../core/jpeg'
+import { baseName, nameAmong } from '../../core/files'
+import { plainImage, upright, uprightSize } from '../../core/image'
 import { savePdf } from '../../core/pdf'
 import type { InputFile, OutputFile, Run } from '../../core/types'
 import type { ImagesOptions } from './index'
-import { type Layout, place, upright } from './layout'
+import { type Layout, place } from './layout'
 
 export const run: Run<ImagesOptions> = async (files, { order, merge, ...layout }, ctx) => {
   const images = order.map((id) => files.find((file) => file.id === id)!)
@@ -21,7 +21,7 @@ export const run: Run<ImagesOptions> = async (files, { order, merge, ...layout }
   }
   let doc = await PDFDocument.create()
   for (const [i, image] of images.entries()) {
-    await addImage(doc, image, layout)
+    await addImage(doc, image, layout, nameAmong(files, image))
     if (!merge) {
       await finish(doc, baseName(image.name))
       doc = await PDFDocument.create()
@@ -32,15 +32,13 @@ export const run: Run<ImagesOptions> = async (files, { order, merge, ...layout }
   return { files: outputs, zipName: 'imagenes.zip', warnings: [] }
 }
 
-/** La imagen se guarda tal cual, sin volver a comprimirla. Si es una foto girada, la endereza el PDF. */
-async function addImage(doc: PDFDocument, { bytes, mime }: InputFile, layout: Layout): Promise<void> {
-  const jpeg = mime === 'image/jpeg'
-  const image = await (jpeg ? doc.embedJpg(bytes) : doc.embedPng(bytes)).catch((cause) => {
-    throw new AppError(isMemoryError(cause) ? 'memoria' : 'no-valido', { cause })
+/** Los píxeles se guardan tal cual, sin volver a comprimirlos. Si es una foto girada, la endereza el PDF. */
+async function addImage(doc: PDFDocument, file: InputFile, layout: Layout, fileName: string): Promise<void> {
+  const { bytes, orientation } = plainImage(file)
+  const image = await (file.mime === 'image/jpeg' ? doc.embedJpg(bytes) : doc.embedPng(bytes)).catch((cause) => {
+    throw new AppError(isMemoryError(cause) ? 'memoria' : 'no-valido', { cause, fileName })
   })
-  const orientation = jpeg ? jpegOrientation(bytes) : 1
-  const { width, height } = image
-  const { page: size, ...box } = place(orientation > 4 ? [height, width] : [width, height], layout)
+  const { page: size, ...box } = place(uprightSize(orientation, image.width, image.height), layout)
   const page = doc.addPage(size)
   page.pushOperators(
     pushGraphicsState(),

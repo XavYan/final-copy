@@ -1,3 +1,4 @@
+import { crc32 } from 'node:zlib'
 import { createCanvas } from '@napi-rs/canvas'
 
 /**
@@ -19,22 +20,39 @@ export function makeImage(type: 'jpeg' | 'png', width = 80, height = 40): Uint8A
   return new Uint8Array(type === 'jpeg' ? canvas.toBuffer('image/jpeg', 95) : canvas.toBuffer('image/png'))
 }
 
+/** Los datos EXIF que solo dicen la orientación. */
+function exif(orientation: number, little: boolean): Uint8Array {
+  const data = new DataView(new ArrayBuffer(26))
+  data.setUint16(0, little ? 0x4949 : 0x4d4d)
+  data.setUint16(2, 42, little)
+  data.setUint32(4, 8, little)
+  data.setUint16(8, 1, little)
+  data.setUint16(10, 0x0112, little)
+  data.setUint16(12, 3, little)
+  data.setUint32(14, 1, little)
+  data.setUint16(18, orientation, little)
+  return new Uint8Array(data.buffer)
+}
+
 /** Añade a un JPG la orientación, como hacen los móviles. */
 export function withOrientation(jpeg: Uint8Array, orientation: number, little = false): Uint8Array {
-  const data = new DataView(new ArrayBuffer(36))
-  data.setUint16(0, 0xffe1)
-  data.setUint16(2, 34)
-  data.setUint32(4, 0x45786966)
-  data.setUint16(10, little ? 0x4949 : 0x4d4d)
-  data.setUint16(12, 42, little)
-  data.setUint32(14, 8, little)
-  data.setUint16(18, 1, little)
-  data.setUint16(20, 0x0112, little)
-  data.setUint16(22, 3, little)
-  data.setUint32(24, 1, little)
-  data.setUint16(28, orientation, little)
-  return Uint8Array.from([...jpeg.subarray(0, 2), ...new Uint8Array(data.buffer), ...jpeg.subarray(2)])
+  const data = exif(orientation, little)
+  const header = [0xff, 0xe1, 0, data.length + 8, 0x45, 0x78, 0x69, 0x66, 0, 0]
+  return Uint8Array.from([...jpeg.subarray(0, 2), ...header, ...data, ...jpeg.subarray(2)])
 }
+
+/** Añade a un PNG un bloque, justo antes de los píxeles. */
+export function withChunk(png: Uint8Array, type: string, data: Uint8Array): Uint8Array {
+  const chunk = Buffer.alloc(data.length + 12)
+  chunk.writeUInt32BE(data.length)
+  chunk.write(type, 4, 'latin1')
+  chunk.set(data, 8)
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), data.length + 8)
+  const at = Buffer.from(png).indexOf('IDAT') - 4
+  return Uint8Array.from([...png.subarray(0, at), ...chunk, ...png.subarray(at)])
+}
+
+export const withPngOrientation = (png: Uint8Array, orientation: number) => withChunk(png, 'eXIf', exif(orientation, false))
 
 type Pixels = { data: ArrayLike<number>; width: number; height: number }
 

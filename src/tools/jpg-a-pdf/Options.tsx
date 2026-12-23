@@ -1,5 +1,6 @@
-import type { InputFile, OptionsProps } from '../../core/types'
 import { nameAmong } from '../../core/files'
+import { upright, withBitmap } from '../../core/image'
+import type { InputFile, OptionsProps } from '../../core/types'
 import { LazyCanvas } from '../../ui/LazyCanvas'
 import { Segments } from '../../ui/Segments'
 import { SortableGrid } from '../../ui/SortableGrid'
@@ -72,19 +73,19 @@ function Sheet({ file, layout }: { file: InputFile; layout: Layout }) {
   const percent = (part: number, total: number) => `${(part / total) * 100}%`
   const longest = Math.max(width, height)
 
-  const draw = async (canvas: HTMLCanvasElement, side: number, signal: AbortSignal) => {
-    const bitmap = await createImageBitmap(new Blob([file.bytes as BlobPart], { type: file.mime }))
-    try {
-      signal.throwIfAborted()
-      const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const draw = (canvas: HTMLCanvasElement, side: number, signal: AbortSignal) => {
+    const scale = Math.min(1, side / Math.max(imageWidth, imageHeight))
+    const paint = (bitmap: ImageBitmap, orientation: number) => {
+      canvas.width = Math.max(1, Math.round(imageWidth * scale))
+      canvas.height = Math.max(1, Math.round(imageHeight * scale))
       const context = canvas.getContext('2d')!
       context.imageSmoothingQuality = 'high'
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    } finally {
-      bitmap.close()
+      const [a, b, c, d, e, f] = upright(orientation, { x: 0, y: 0, width: canvas.width, height: canvas.height })
+      // En el lienzo el eje vertical va hacia abajo, al revés que en los PDF.
+      context.setTransform(a, -b, -c, d, e + c, canvas.height - f - d)
+      context.drawImage(bitmap, 0, 0, 1, 1)
     }
+    return withBitmap(file, paint, signal)
   }
 
   return (

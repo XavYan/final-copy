@@ -31,29 +31,37 @@ test('una foto de móvil sale derecha, y así se ve antes de convertirla', async
   expect(colorAt(pixels, 0.1, 0.1)).toBe('azul')
 })
 
-test('el resultado coincide con cómo ve el navegador cada orientación', async ({ page }) => {
+test('la vista previa y el resultado coinciden con cómo abre el navegador cada orientación', async ({ page }) => {
   const orientations = [1, 2, 3, 4, 5, 6, 7, 8]
-  await choose(page, ...orientations.map((n) => jpg(`${n}.jpg`, withOrientation(makeImage('jpeg'), n))))
+  const photos = orientations.map((n) => withOrientation(makeImage('jpeg'), n))
+  await choose(page, ...photos.map((bytes, i) => jpg(`${i + 1}.jpg`, bytes)))
   await option(page, 'Ajustado').click()
   await option(page, 'Ninguno').click()
-  const points = [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]] as const
-  const seen: string[][] = []
-  for (const n of orientations) {
-    const canvas = page.locator('.sheet').nth(n - 1).locator('canvas[data-drawn]')
-    await canvas.scrollIntoViewIfNeeded()
-    const image = await canvas.evaluate((el: HTMLCanvasElement) => {
+  const corners = (image: Parameters<typeof colorAt>[0]) =>
+    [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].map(([x, y]) => colorAt(image, x!, y!))
+
+  const native: string[][] = []
+  const preview: string[][] = []
+  for (const [i, bytes] of photos.entries()) {
+    const image = await page.evaluate(async (data) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(data)], { type: 'image/jpeg' }))
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+      context.drawImage(bitmap, 0, 0)
+      return { data: [...context.getImageData(0, 0, bitmap.width, bitmap.height).data], width: bitmap.width, height: bitmap.height }
+    }, [...bytes])
+    native.push(corners(image))
+    const canvas = page.locator('.sheet').nth(i).locator('canvas[data-drawn]')
+    await page.locator('.sheet').nth(i).scrollIntoViewIfNeeded()
+    preview.push(corners(await canvas.evaluate((el: HTMLCanvasElement) => {
       const { data, width, height } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height)
       return { data: [...data], width, height }
-    })
-    seen.push(points.map(([x, y]) => colorAt(image, x, y)))
+    })))
   }
   const { bytes } = await runAndDownload(page, convert(page))
   const result: string[][] = []
-  for (const n of orientations) {
-    const image = await pixelsOf(bytes, n)
-    result.push(points.map(([x, y]) => colorAt(image, x, y)))
-  }
-  expect(result).toEqual(seen)
+  for (const n of orientations) result.push(corners(await pixelsOf(bytes, n)))
+  expect(preview).toEqual(native)
+  expect(result).toEqual(native)
 })
 
 test('un PNG transparente conserva la transparencia', async ({ page }) => {
@@ -84,6 +92,14 @@ test('dos imágenes sin juntar dan un ZIP', async ({ page }) => {
   const { name, bytes } = await runAndDownload(page, convert(page))
   expect(name).toBe('imagenes.zip')
   expect([...readZip(bytes).keys()]).toEqual(['a.pdf', 'b.pdf'])
+})
+
+test('al quitar la última imagen se vuelve al principio sin perder el foco', async ({ page }) => {
+  await choose(page, jpg('a.jpg'))
+  await page.getByRole('button', { name: 'Quitar a.jpg' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Elegir imágenes' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'JPG a PDF' })).toBeFocused()
 })
 
 test('una imagen rota se rechaza y las demás siguen', async ({ page }) => {

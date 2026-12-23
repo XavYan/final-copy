@@ -1,0 +1,139 @@
+import type { InputFile } from './types'
+
+export interface PlainImage {
+  /** La misma imagen, con los píxeles intactos y sin los datos añadidos: giro, lugar de la foto, animación. */
+  bytes: Uint8Array
+  /** Cómo hay que girarla (de 1 a 8, según la norma EXIF). */
+  orientation: number
+}
+
+/**
+ * Los móviles guardan los píxeles tal como los ve el sensor y apuntan el giro
+ * aparte. Aquí se separa, para que el resultado no dependa de si cada programa lo
+ * tiene en cuenta, y de paso no se comparte dónde se hizo la foto.
+ */
+export function plainImage({ bytes, mime }: Pick<InputFile, 'bytes' | 'mime'>): PlainImage {
+  try {
+    return mime === 'image/png' ? plainPng(bytes) : plainJpeg(bytes)
+  } catch {
+    // Datos cortados o sin sentido: que decida quien la abra.
+    return { bytes, orientation: 1 }
+  }
+}
+
+function plainJpeg(bytes: Uint8Array): PlainImage {
+  const view = viewOf(bytes)
+  const parts = [bytes.subarray(0, 2)]
+  let orientation = 1
+  for (let at = 2; ; ) {
+    if (view.getUint8(at) !== 0xff) throw new Error('JPG sin sentido')
+    // Entre bloques puede haber relleno.
+    while (view.getUint8(at + 1) === 0xff) at++
+    const marker = view.getUint8(at + 1)
+    if (marker === 0xda) return { bytes: join([...parts, bytes.subarray(at)]), orientation }
+    const end = at + 2 + view.getUint16(at + 2)
+    if (marker === 0xe1 && view.getUint32(at + 4) === 0x45786966) orientation = readOrientation(bytes.subarray(at + 10, end))
+    // APP1 y APP13 llevan los datos de la foto. Los demás pueden hacer falta para los colores.
+    if (marker !== 0xe1 && marker !== 0xed) parts.push(bytes.subarray(at, end))
+    at = end
+  }
+}
+
+const pngChunks = ['IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND']
+
+function plainPng(bytes: Uint8Array): PlainImage {
+  const view = viewOf(bytes)
+  const parts = [bytes.subarray(0, 8)]
+  let orientation = 1
+  for (let at = 8; at < bytes.length; ) {
+    const end = at + 12 + view.getUint32(at)
+    const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8))
+    if (type === 'eXIf') orientation = readOrientation(bytes.subarray(at + 8, end - 4))
+    if (pngChunks.includes(type)) parts.push(bytes.subarray(at, end))
+    if (type === 'IEND') break
+    at = end
+  }
+  return { bytes: join(parts), orientation }
+}
+
+function readOrientation(exif: Uint8Array): number {
+  const view = viewOf(exif)
+  try {
+    const little = view.getUint16(0) === 0x4949
+    const directory = view.getUint32(4, little)
+    const count = view.getUint16(directory, little)
+    for (let i = 0; i < count; i++) {
+      const entry = directory + 2 + i * 12
+      if (view.getUint16(entry, little) !== 0x0112) continue
+      const value = view.getUint16(entry + 8, little)
+      return value >= 1 && value <= 8 ? value : 1
+    }
+  } catch {
+    // Sin giro que se entienda, se deja como está.
+  }
+  return 1
+}
+
+const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+
+function join(parts: Uint8Array[]): Uint8Array {
+  const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
+  let at = 0
+  for (const part of parts) {
+    result.set(part, at)
+    at += part.length
+  }
+  return result
+}
+
+type Matrix = [number, number, number, number, number, number]
+
+/**
+ * La transformación que coloca una imagen derecha en un recuadro. Parte de una
+ * imagen de 1 × 1 y, como en los PDF, el eje vertical va hacia arriba.
+ */
+export function upright(orientation: number, box: { x: number; y: number; width: number; height: number }): Matrix {
+  const { x, y, width: w, height: h } = box
+  const matrices: Matrix[] = [
+    [w, 0, 0, h, x, y],
+    [-w, 0, 0, h, x + w, y],
+    [-w, 0, 0, -h, x + w, y + h],
+    [w, 0, 0, -h, x, y + h],
+    [0, -h, -w, 0, x + w, y + h],
+    [0, -h, w, 0, x, y + h],
+    [0, h, w, 0, x, y],
+    [0, h, -w, 0, x + w, y],
+  ]
+  return matrices[orientation - 1]!
+}
+
+/** Las medidas de una imagen después de enderezarla. */
+export function uprightSize(orientation: number, width: number, height: number): [number, number] {
+  return orientation > 4 ? [height, width] : [width, height]
+}
+
+let queue: Promise<unknown> = Promise.resolve()
+
+/**
+ * Abre la imagen en el navegador y la usa. Van de una en una: abierta, una foto de
+ * móvil ocupa unas veinte veces más que su archivo.
+ */
+export function withBitmap<T>(
+  file: InputFile,
+  use: (bitmap: ImageBitmap, orientation: number) => T,
+  signal?: AbortSignal,
+): Promise<T> {
+  const result = queue.then(async () => {
+    signal?.throwIfAborted()
+    const { bytes, orientation } = plainImage(file)
+    const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: file.mime }))
+    try {
+      signal?.throwIfAborted()
+      return use(bitmap, orientation)
+    } finally {
+      bitmap.close()
+    }
+  })
+  queue = result.catch(() => {})
+  return result
+}

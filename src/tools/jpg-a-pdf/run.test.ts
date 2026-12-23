@@ -1,6 +1,6 @@
 import { PDFDocument } from '@cantoo/pdf-lib'
 import { expect, test, vi } from 'vitest'
-import { colorAt, makeImage, withOrientation } from '../../../tests/fixtures/image'
+import { colorAt, makeImage, withChunk, withOrientation, withPngOrientation } from '../../../tests/fixtures/image'
 import { file } from '../../../tests/fixtures/make'
 import { pixelsOf } from '../../../tests/fixtures/read'
 import type { InputFile } from '../../core/types'
@@ -44,6 +44,15 @@ test('un PNG conserva la transparencia', async () => {
   expect(String((await PDFDocument.load(files[0]!.bytes)).context.enumerateIndirectObjects())).toContain('/SMask')
 })
 
+test('un PNG también puede venir girado o animado', async () => {
+  const turned = await convert([file(withPngOrientation(makeImage('png'), 6), 'x.png', 'image/png')])
+  const pixels = await pixelsOf(turned.files[0]!.bytes)
+  expect([pixels.width, pixels.height]).toEqual([30, 60])
+  expect(colorAt(pixels, 0.9, 0.1)).toBe('rojo')
+  const animated = await convert([file(withChunk(makeImage('png'), 'acTL', Uint8Array.of(0, 0, 0, 2, 0, 0, 0, 0)), 'x.png', 'image/png')])
+  expect(colorAt(await pixelsOf(animated.files[0]!.bytes), 0.1, 0.1)).toBe('rojo')
+})
+
 test('varias imágenes van en un PDF, en su orden, o en uno cada una', async () => {
   const files = [jpg(makeImage('jpeg', 80, 40), 'a.jpg'), jpg(makeImage('jpeg', 40, 80), 'b.jpeg')]
   const together = await convert(files, { order: [files[1]!.id, files[0]!.id] })
@@ -66,6 +75,9 @@ test('respeta el papel y el margen', async () => {
 })
 
 test('una imagen que no se puede leer se rechaza', async () => {
-  await expect(convert([jpg(Uint8Array.of(0xff, 0xd8, 0xff, 0, 0))])).rejects.toMatchObject({ code: 'no-valido' })
+  await expect(convert([jpg(), jpg(Uint8Array.of(0xff, 0xd8, 0xff, 0, 0), 'rota.jpg')])).rejects.toMatchObject({
+    code: 'no-valido',
+    message: 'rota.jpg: Este archivo no es del tipo que necesita la herramienta. Elige otro.',
+  })
   await expect(convert([file(makeImage('png').slice(0, 60), 'x.png', 'image/png')])).rejects.toMatchObject({ code: 'no-valido' })
 })

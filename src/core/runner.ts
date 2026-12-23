@@ -9,7 +9,7 @@ export type WorkerRequest =
 export type WorkerReply =
   | { type: 'progress'; done: number; total: number }
   | { type: 'done'; result: unknown }
-  | { type: 'error'; code: ErrorCode }
+  | { type: 'error'; code: ErrorCode; fileName?: string }
 
 export interface RunEvents {
   progress(done: number, total: number): void
@@ -72,7 +72,7 @@ async function callWorker<T>(request: WorkerRequest, ctx: Context): Promise<T> {
     worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
       if (data.type === 'progress') ctx.progress(data.done, data.total)
       else if (data.type === 'done') resolve(data.result as T)
-      else reject(new AppError(data.code))
+      else reject(new AppError(data.code, { fileName: data.fileName }))
     }
     worker.onerror = (event) => reject(new AppError('inesperado', { cause: event }))
     worker.onmessageerror = () => reject(new AppError('inesperado'))

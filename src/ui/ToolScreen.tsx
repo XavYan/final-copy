@@ -206,7 +206,11 @@ export function ToolScreen({ tool }: { tool: ToolDef<any> }) {
                   files={files}
                   value={options}
                   onChange={setOptions}
-                  onFiles={changeFiles}
+                  onFiles={(next) => {
+                    changeFiles(next)
+                    // Sin archivos desaparece todo esto, también el botón que tenía el foco.
+                    if (next.length === 0) title.current!.focus()
+                  }}
                   onPick={() => input.current?.click()}
                 />
               </div>

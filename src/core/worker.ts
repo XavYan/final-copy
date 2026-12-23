@@ -6,9 +6,9 @@ import type { ToolResult } from './types'
 const reply = (message: WorkerReply, transfer: Transferable[] = []) => self.postMessage(message, { transfer })
 
 function fail(error: unknown): void {
-  const { code } = toAppError(error)
+  const { code, fileName } = toAppError(error)
   if (code === 'inesperado') console.error(error)
-  reply({ type: 'error', code })
+  reply({ type: 'error', code, fileName })
 }
 
 // Un fallo suelto dentro de una herramienta no debe dejar la pantalla esperando.

@@ -30,20 +30,3 @@ export function place([width, height]: [number, number], { orientation, size, ma
   const [w, h] = [width * scale, height * scale]
   return { page, x: (page[0] - w) / 2, y: (page[1] - h) / 2, width: w, height: h }
 }
-
-type Matrix = [number, number, number, number, number, number]
-
-/** La transformación que pone una foto derecha en su sitio, según su orientación EXIF. */
-export function upright(orientation: number, { x, y, width: w, height: h }: Omit<Place, 'page'>): Matrix {
-  const matrices: Matrix[] = [
-    [w, 0, 0, h, x, y],
-    [-w, 0, 0, h, x + w, y],
-    [-w, 0, 0, -h, x + w, y + h],
-    [w, 0, 0, -h, x, y + h],
-    [0, -h, -w, 0, x + w, y + h],
-    [0, -h, w, 0, x, y + h],
-    [0, h, w, 0, x, y],
-    [0, h, -w, 0, x + w, y],
-  ]
-  return matrices[orientation - 1]!
-}
