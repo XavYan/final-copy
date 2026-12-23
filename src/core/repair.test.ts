@@ -175,7 +175,7 @@ test('un contenido vacío no es un daño, y una referencia a algo borrado tampoc
 
 test('dice que faltan los últimos cambios si el corte cae en ellos', async () => {
   const later = `${latin1(plain)}\n900 0 obj\n<< /Nuevo true >>\nendobj\n901 0 obj\n<< /Cor`
-  expect((await start(file(bytesOf(later), 'a.pdf'))).warnings).toEqual(['a.pdf está cortado, y puede que falten sus últimos cambios.'])
+  expect((await start(file(bytesOf(later), 'a.pdf'))).warnings).toEqual(['a.pdf está incompleto, y puede que falten sus últimos cambios.'])
 })
 
 test('no pierde las páginas repetidas, y dice cuándo no sabe el orden', async () => {
@@ -289,8 +289,24 @@ test('si al archivo le faltan bytes en un punto, solo culpa a la página que los
     const contents = [...text.matchAll(/\n\d+ 0 obj\s*<<[^>]*>>\s*stream\n/g)].filter(([dict]) => !/ObjStm|XRef|Image|Font|Length1/.test(dict))
     const at = contents[4]!.index + contents[4]![0].length + 20
     expect(await repair(bytesOf(text.slice(0, at) + text.slice(at + 1)))).toMatchObject({ damaged: true, incomplete: [5], outside: false })
-    // Entre dos objetos no se pierde nada, pero el índice ya no vale.
-    const gap = contents[4]!.index
-    expect(await repair(bytesOf(`${text.slice(0, gap)}\n%\n${text.slice(gap)}`))).toMatchObject({ damaged: true, incomplete: [], outside: false })
+    expect(await repair(bytesOf(`${text.slice(0, at)}xx${text.slice(at)}`))).toMatchObject({ damaged: true, incomplete: [5], outside: false })
   }
+})
+
+test('si falta el trozo con el último guardado, dice que pueden faltar los últimos cambios', async () => {
+  const save = async (bytes: Uint8Array, value: string) => {
+    const doc = await PDFDocument.load(bytes, { forIncrementalUpdate: true })
+    const field = doc.getForm().getTextField('campo')
+    doc.context.snapshot!.markObjForSave(field.acroField.dict)
+    field.setText(value)
+    return doc.save({ useObjectStreams: false })
+  }
+  const blank = await PDFDocument.load(await makePdf({ pages: 1, formValue: 'sin rellenar' }))
+  const once = await save(await blank.save({ useObjectStreams: false }), 'primero')
+  const twice = latin1(await save(once, 'segundo'))
+  expect(await repair(bytesOf(twice))).toMatchObject({ damaged: false })
+  const index = twice.lastIndexOf('startxref')
+  // Se lleva lo que se añadió con su índice, y deja el final.
+  const cutOff = twice.slice(0, once.length) + twice.slice(index)
+  expect(await repair(bytesOf(cutOff))).toMatchObject({ damaged: true, unfinished: true })
 })
