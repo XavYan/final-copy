@@ -69,6 +69,8 @@ export function codecWith({ open, create, encode }: CanvasKit): JpegCodec {
     const { width, height } = image
     const canvas = await use(image, (source) => paint(source, width, height))
     const shape = await use(mask, (source) => paint(source, width, height))
+    checkPainted(canvas)
+    checkPainted(shape)
     const context = contextOf(shape)
     const pixels = context.getImageData(0, 0, width, height)
     for (let i = 0; i < pixels.data.length; i += 4) pixels.data[i + 3] = pixels.data[i]!
@@ -88,8 +90,7 @@ export function codecWith({ open, create, encode }: CanvasKit): JpegCodec {
     const result = create(width, height)
     const context = contextOf(result)
     if (width === 1 && height === 1) {
-      const [r, g, b, a] = contextOf(canvas).getImageData(0, 0, 1, 1).data
-      if (a === 0) throw new Error('No se ve nada de la imagen')
+      const [r, g, b] = contextOf(canvas).getImageData(0, 0, 1, 1).data
       context.fillStyle = `rgb(${r} ${g} ${b})`
       context.fillRect(0, 0, 1, 1)
       return result
@@ -112,8 +113,7 @@ export function codecWith({ open, create, encode }: CanvasKit): JpegCodec {
     } else {
       canvas = shrink(await use(image, (source) => halve(source, width, height)), width, height)
     }
-    // Si el lienzo es demasiado grande, Safari no dibuja nada y no avisa.
-    if (contextOf(canvas).getImageData(width - 1, height - 1, 1, 1).data[3] !== 255) throw new Error('El lienzo está vacío')
+    checkPainted(canvas)
     const bytes = await encode(canvas, quality)
     release(canvas)
     return bytes
@@ -124,6 +124,12 @@ function contextOf(canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D {
   const context = canvas.getContext('2d')
   if (!context) throw new Error('No se puede dibujar la imagen')
   return context
+}
+
+/** Si el lienzo es demasiado grande, Safari no dibuja nada y no avisa. */
+function checkPainted(canvas: OffscreenCanvas): void {
+  const [, , , alpha] = contextOf(canvas).getImageData(canvas.width - 1, canvas.height - 1, 1, 1).data
+  if (alpha !== 255) throw new Error('El lienzo está vacío')
 }
 
 /** Sin esto, Safari guarda la memoria de cada lienzo hasta que quiere. */

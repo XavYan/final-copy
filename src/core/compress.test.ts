@@ -122,6 +122,24 @@ test.each<Level>(['baja', 'recomendada', 'extrema'])('el color que ocultaba la t
   expect(worst).toBeLessThan(20)
 })
 
+test('reduce también una imagen de la que se ve muy poco, sin cambiarle el color', async () => {
+  const [width, height] = [2000, 2000]
+  const { doc, ref } = await withImage(new Uint8Array(width * height * 3).map((_, i) => (i % 3 === 0 && isSeal(i / 3) ? 200 : 0)), { Width: width, Height: height }, [200, 200])
+  function isSeal(i: number) {
+    return i % width > 900 && i % width < 940 && i / width > 900 && i / width < 940
+  }
+  const mask = Uint8Array.from({ length: width * height }, (_, i) => (isSeal(i) ? 255 : 0))
+  const soft = doc.context.flateStream(mask, { Type: 'XObject', Subtype: 'Image', Width: width, Height: height, BitsPerComponent: 8, ColorSpace: 'DeviceGray' })
+  streamAt(doc, ref).dict.set(PDFName.of('SMask'), doc.context.register(soft))
+  const before = await pixelsOf(await doc.save())
+  expect(await compressPdf(doc, 'extrema', canvasCodec, quiet)).toEqual({ skipped: 0 })
+  const { stream, size } = imageAt(doc, ref)
+  expect(size).toEqual([267, 267])
+  const { data } = await pixelsOfImage(stream.contents)
+  expect(data[(122 * 267 + 122) * 4]).toBeGreaterThan(185)
+  expect(difference(before, await pixelsOf(await doc.save()))).toBe(0)
+})
+
 test('no toca una imagen si no sabe leer qué parte se ve', async () => {
   for (const [key, dict] of [
     ['Mask', { ImageMask: true, BitsPerComponent: 1 }],
