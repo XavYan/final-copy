@@ -45,5 +45,6 @@ function describe({ doc, expected, incomplete, damaged, outside, unfinished, uns
   if (unsorted) warnings.push(`El orden de las páginas de ${name} puede no ser el original.`)
   if (unfinished) warnings.push(`${name} está cortado, y puede que falten sus últimos cambios.`)
   if (outside) warnings.push(`${name} puede haber perdido algo que no está en las páginas, como el índice, los adjuntos, el formulario o las etiquetas.`)
+  if (warnings.length === 0) warnings.push(`${name} estaba dañado y se ha reparado. Comprueba que está todo.`)
   return warnings
 }

@@ -245,3 +245,28 @@ test('no da por buena la versión anterior de un formulario rellenado al final d
     }
   }
 })
+
+test('no da por buena la versión de un grupo si la última, suelta, no se puede leer', async () => {
+  const blank = await PDFDocument.load(await makePdf({ pages: 1, formValue: 'sin rellenar' }))
+  const doc = await PDFDocument.load(await blank.save({ useObjectStreams: true }), { forIncrementalUpdate: true })
+  const field = doc.getForm().getTextField('campo')
+  doc.context.snapshot!.markObjForSave(field.acroField.dict)
+  field.setText('relleno')
+  const text = latin1(await doc.save({ useObjectStreams: false }))
+  expect(await repair(bytesOf(text))).toMatchObject({ damaged: false })
+  const header = `\n${field.ref.objectNumber} 0 obj`
+  const at = text.lastIndexOf(header)
+  expect(at).toBeGreaterThan(0)
+  const bytes = bytesOf(text)
+  bytes[at + header.length - 3]! ^= 4
+  expect(await repair(bytes)).toMatchObject({ damaged: true, outside: true })
+})
+
+test('un índice comprimido que no se puede leer cuenta como daño', async () => {
+  const doc = await PDFDocument.load(await makePdf({ pages: 2 }))
+  const text = latin1(await doc.save({ useObjectStreams: true }))
+  const index = /\/Type \/XRef[^]*?stream\n/.exec(text)!
+  const bytes = bytesOf(text)
+  bytes[index.index + index[0].length + 6]! ^= 4
+  expect(await repair(bytes)).toMatchObject({ damaged: true, incomplete: [], outside: false })
+})

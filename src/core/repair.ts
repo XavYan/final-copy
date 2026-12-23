@@ -28,10 +28,9 @@ export async function repairPdf(file: InputFile): Promise<Repair> {
   const intact = await openIfIntact(file)
   const unfinished = !intact && isUnfinished(file.bytes)
   const doc = intact ?? (await openBroken(file, unfinished))
-  const goodIndex = hasGoodIndex(file.bytes)
+  const goodIndex = hasGoodIndex(file.bytes) && !traceOf(doc.context).brokenIndex
   if (!goodIndex) findInfo(doc)
-  suspectPacked(doc)
-  suspectMoved(doc, file.bytes)
+  suspectOld(doc)
   const lost = lossFinder(doc, mendStreams(doc, file.bytes), !intact)
   const outside = lostOutside(doc, lost)
   const { pages, expected, unsorted } = collectPages(doc, lost)
@@ -176,9 +175,9 @@ function hasGoodIndex(bytes: Uint8Array): boolean {
 
 /**
  * Muchos programas guardan los objetos comprimidos en grupos. pdf-lib los lee sin mirar si
- * el grupo está estropeado, y si no puede, se queda con una versión anterior del objeto.
+ * el grupo está estropeado, y si un objeto no se puede leer, se queda con su versión anterior.
  */
-function suspectPacked({ context }: PDFDocument): void {
+function suspectOld({ context }: PDFDocument): void {
   const { starts, suspects, listed } = traceOf(context)
   const objects = context.enumerateIndirectObjects()
   const sound = new Set<number>()
@@ -195,24 +194,23 @@ function suspectPacked({ context }: PDFDocument): void {
     const header = latin1(data.subarray(0, first instanceof PDFNumber ? first.asNumber() : 0)).trim().split(/\s+/)
     header.forEach((number, i) => i % 2 === 0 && /^\d+$/.test(number) && last.set(PDFRef.of(Number(number)), { start: startOf(ref), whole }))
   }
+  // Una versión que está antes de donde dice el índice es anterior a la buena.
+  const old: PDFRef[] = []
+  let located = 0
   for (const [ref] of objects) {
-    const group = listed.get(ref)?.group
+    const { group, offset } = listed.get(ref) ?? {}
     const packed = last.get(ref)
     const alone = starts.get(ref)
+    const found = Math.max(packed?.start ?? -1, alone ?? -1)
     if (group !== undefined && !sound.has(group)) suspects.add(ref)
-    else if (packed && packed.start > (alone ?? -1)) {
-      if (!packed.whole) suspects.add(ref)
-    } else if (alone === undefined) suspects.add(ref)
+    else if (found < 0 || (found !== alone && !packed?.whole)) suspects.add(ref)
+    const place = group === undefined ? offset : starts.get(PDFRef.of(group))
+    if (place === undefined) continue
+    located++
+    if (found < place) old.push(ref)
   }
-}
-
-/** Si casi todo está donde dice el índice, lo que no lo está es una versión anterior, porque la buena no se ha podido leer. */
-function suspectMoved({ context }: PDFDocument, bytes: Uint8Array): void {
-  const { starts, suspects, listed } = traceOf(context)
-  const header = Math.max(latin1(bytes.subarray(0, 1024)).indexOf('%PDF-'), 0)
-  const located = [...listed].filter(([ref, { offset }]) => offset !== undefined && starts.has(ref))
-  const moved = located.filter(([ref, { offset }]) => ![offset!, offset! + header].includes(starts.get(ref)!))
-  if (moved.length * 2 < located.length) moved.forEach(([ref]) => suspects.add(ref))
+  // Si son muchas, lo que está mal es el índice.
+  if (old.length * 2 < located) old.forEach((ref) => suspects.add(ref))
 }
 
 /** Vuelve a escribir los contenidos comprimidos que solo se leen en parte. Devuelve a cuáles les falta algo. */

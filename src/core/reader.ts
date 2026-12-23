@@ -12,9 +12,10 @@ import {
   PDFString,
   PDFXRefStreamParser,
 } from '@cantoo/pdf-lib'
+import { latin1 } from './bytes'
 import { AppError } from './errors'
 import { dictAt, name, toHex } from './objects'
-import { plainData } from './streams'
+import { plainData, readStream } from './streams'
 
 /**
  * Arregla cómo lee pdf-lib algunos PDF. Sin esto:
@@ -49,11 +50,13 @@ export interface Trace {
   suspects: Set<PDFRef>
   /** Lo que dicen los índices del archivo: si cada objeto se usa, y dónde está o en qué grupo. */
   listed: Map<PDFRef, { used: boolean; offset?: number; group?: number }>
+  /** Algún índice comprimido no se puede leer entero. */
+  brokenIndex: boolean
 }
 
 const traces = new WeakMap<PDFContext, Trace>()
 
-export const traceOf = (context: PDFContext): Trace => traces.get(context) ?? { starts: new Map(), suspects: new Set(), listed: new Map() }
+export const traceOf = (context: PDFContext): Trace => traces.get(context) ?? { starts: new Map(), suspects: new Set(), listed: new Map(), brokenIndex: false }
 
 type Entries = { ref: PDFRef; deleted: boolean; offset: number; inObjectStream?: boolean }[]
 /** Pasos de la lectura que pdf-lib no deja cambiar de otra forma. */
@@ -76,7 +79,7 @@ class Reader extends PDFParser {
   }
 
   private keepTrace(): void {
-    const trace: Trace = { starts: new Map(), suspects: new Set(), listed: new Map() }
+    const trace: Trace = { starts: new Map(), suspects: new Set(), listed: new Map(), brokenIndex: false }
     traces.set(this.context, trace)
     // Los PDF de macOS apuntan en la posición cero los objetos que al final no usan.
     const list = (entries: Entries) =>
@@ -88,7 +91,12 @@ class Reader extends PDFParser {
     const { parseIndirectObject, maybeParseCrossRefSection, matchIndirectObjectHeader } = steps
     steps.parseIndirectObject = async () => {
       const start = this.bytes.offset()
-      const ref = await parseIndirectObject.call(this)
+      const ref = await parseIndirectObject.call(this).catch((error: unknown) => {
+        // pdf-lib falla aquí mismo con un índice comprimido estropeado.
+        const dict = latin1(this.data.subarray(start, start + 1000)).split('stream')[0]!
+        if (/\/Type\s*\/XRef\b/.test(dict)) trace.brokenIndex = true
+        throw error
+      })
       trace.starts.set(ref, start)
       if (isWellFormed(this.data, start, this.bytes.offset())) trace.suspects.delete(ref)
       else trace.suspects.add(ref)
@@ -98,6 +106,7 @@ class Reader extends PDFParser {
         const data = plainData(object)
         const dict = object.dict.clone()
         dict.delete(name('Filter'))
+        if (!data || readStream(object).state === 'roto') trace.brokenIndex = true
         if (data) list(PDFXRefStreamParser.forStream(PDFRawStream.of(dict, data)).parseIntoContext())
       }
       return ref
