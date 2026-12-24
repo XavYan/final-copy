@@ -99,10 +99,12 @@ interface PreviewProps {
   file: InputFile
   /** Lo que se dibujará en la página, en SVG y con las medidas de lo que se ve. El origen está arriba a la izquierda. */
   overlay(page: number, size: [number, number]): ComponentChildren
+  /** Lo añadido queda por debajo de lo que tiene la página. */
+  under?: boolean
 }
 
 /** Las páginas con lo que se les va a añadir. */
-export function PreviewGrid({ file, overlay }: PreviewProps) {
+export function PreviewGrid({ file, overlay, under }: PreviewProps) {
   const docs = useRenderDocs([file])
   return (
     <ul class="pages preview">
@@ -110,8 +112,11 @@ export function PreviewGrid({ file, overlay }: PreviewProps) {
         <li key={i}>
           <span class="thumbnail">
             <Thumbnail item={{ key: String(i), file, page: i + 1, rotate: 0 }} docs={docs} />
-            <svg class="overlay" viewBox={`0 0 ${size[0]} ${size[1]}`}>
-              {overlay(i + 1, size)}
+            <svg class={`overlay ${under ? 'under' : ''}`} viewBox={`0 0 ${size[0]} ${size[1]}`}>
+              {/* Dentro de otro, para que no se vea lo que se sale de la página. */}
+              <svg width={size[0]} height={size[1]}>
+                {overlay(i + 1, size)}
+              </svg>
             </svg>
           </span>
           <p class="page-number">{i + 1}</p>

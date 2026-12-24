@@ -321,7 +321,7 @@ Resultado: `{archivo}_numerado.pdf`. Botón: «Numerar y descargar». Al empezar
 - Con «La primera página es la portada», la página 1 no lleva número y la siguiente lleva `first`.
 - Con «Doble cara», las páginas pares usan el lado contrario. El centro no cambia.
 
-* [ ] Escribir las pruebas de `numbersFor`:
+- [x] Escribir las pruebas de `numbersFor`:
 
 ```ts
 expect(textos({ text: 'Página {n} de {p}', pages: [1, 2, 3] })).toEqual(['Página 1 de 3', 'Página 2 de 3', 'Página 3 de 3'])
@@ -331,7 +331,7 @@ expect(anclas({ facing: true, position: 'abajo-derecha', pages: [1, 2] })).toEqu
 expect(numbersFor({ ...base, margin: 28 }, [[595, 842]])[0]).toMatchObject({ x: 297.5, y: 28, anchor: 'middle' })
 ```
 
-- [ ] Escribir las pruebas del proceso, con `placeOf(bytes, página, texto)`, que da la posición visible con PDF.js:
+- [x] Escribir las pruebas del proceso, con `placeOf(bytes, página, texto)`, que da la posición visible con PDF.js:
 
 ```ts
 for (const rotate of [0, 90, 180, 270]) expect(await placeOf(numerado(rotate), 1, '1')).toEqual(esperada) // derecho y en la misma esquina visible
@@ -342,10 +342,10 @@ expect(validate({ ...base, text: 'Hola' }, files)).toBe('Incluye {n} en el texto
 expect(validate({ ...base, cover: true, pages: [1] }, files)).toBe('No queda ninguna página que numerar.')
 ```
 
-- [ ] Programar `frameOf` con el giro y la parte común de `CropBox` y `MediaBox`, y `stamp` entre `q` y `Q`. «Debajo» pone el dibujo como primer contenido de la página.
-- [ ] Programar `letters.ts` con las tres letras estándar de los PDF. El texto se normaliza a NFC, para que las tildes de Mac funcionen.
-- [ ] Programar las opciones: tamaño de 6 a 72, primer número de 0 a 99 999, texto de hasta 100 caracteres con los atajos «Solo número», «Página {n}» y «Página {n} de {p}». `PreviewGrid` dibuja con SVG lo que devuelve `numbersFor`.
-- [ ] Escribir `e2e/numeros.spec.ts`: cambiar la posición con teclado y ver la muestra, portada con doble cara, texto propio y descarga. Pasar las pruebas y guardar.
+- [x] Programar `frameOf` con el giro y la parte común de `CropBox` y `MediaBox`, y `stamp` entre `q` y `Q`. «Debajo» pone el dibujo como primer contenido de la página.
+- [x] Programar `letters.ts` con las tres letras estándar de los PDF. El texto se normaliza a NFC, para que las tildes de Mac funcionen.
+- [x] Programar las opciones: tamaño de 6 a 72, primer número de 0 a 99 999, texto de hasta 100 caracteres con los atajos «Solo número», «Página {n}» y «Página {n} de {p}». `PreviewGrid` dibuja con SVG lo que devuelve `numbersFor`.
+- [x] Escribir `e2e/numeros.spec.ts`: cambiar la posición con teclado y ver la muestra, portada con doble cara, texto propio y descarga. Pasar las pruebas y guardar.
 
 ### Tarea 7. Marca de agua
 
@@ -368,7 +368,7 @@ export function placeMarks(page: [number, number], mark: [number, number], o: Pi
 
 Resultado: `{archivo}_marca.pdf`. Botón: «Poner la marca y descargar». Al empezar: texto `BORRADOR` en Helvetica de 60 puntos y `#4d5b63`, centrado, a 45°, al 25 % y encima, en todas las páginas.
 
-- [ ] Escribir las pruebas:
+- [x] Escribir las pruebas:
 
 ```ts
 expect(placeMarks([600, 800], [200, 100], { position: 'centro-centro', mosaic: false, turn: 45 })).toEqual([[300, 400]])
@@ -382,10 +382,10 @@ expect(validate(sinTexto, files)).toBe('Escribe el texto de la marca.')
 expect(validate(sinImagen, files)).toBe('Elige una imagen JPG o PNG.')
 ```
 
-- [ ] Programar `placeMarks` con la caja de la marca ya girada. El mosaico deja 60 puntos entre cajas y parte del centro. El giro es contrario a las agujas del reloj.
-- [ ] Programar `run`: transparencia con `opacity`, imagen enderezada con `plainImage` y `upright`, y PNG con su propia transparencia.
-- [ ] Con «Debajo», mostrar: «En páginas escaneadas o con fondo, la marca puede quedar tapada.»
-- [ ] Escribir `e2e/marca-de-agua.spec.ts`: texto, foto de móvil girada, mosaico, imagen rota (mensaje `no-valido`) y rango. Pasar las pruebas y guardar.
+- [x] Programar `placeMarks` con la caja de la marca ya girada. El mosaico deja 60 puntos entre cajas y parte del centro. El giro es contrario a las agujas del reloj.
+- [x] Programar `run`: transparencia con `opacity`, imagen enderezada con `plainImage` y `upright`, y PNG con su propia transparencia.
+- [x] Con «Debajo», mostrar: «En páginas escaneadas o con fondo, la marca puede quedar tapada.»
+- [x] Escribir `e2e/marca-de-agua.spec.ts`: texto, foto de móvil girada, mosaico, imagen rota (mensaje `no-valido`) y rango. Pasar las pruebas y guardar.
 
 ### Tarea 8. Recortar PDF
 

@@ -1,17 +1,16 @@
 import { letterProblem } from '../../core/letters'
+import { allPages } from '../../core/pageRanges'
 import type { InputFile, ToolDef } from '../../core/types'
 import { infoOf } from '../info'
 import { numberedPages, type NumberOptions } from './layout'
 
 export const limits = { first: [0, 99_999], size: [6, 72], text: 100 } as const
 
-const pagesOf = (file: InputFile | undefined) => Array.from({ length: file?.pageCount ?? 0 }, (_, i) => i + 1)
-
 const defaults = ([file]: InputFile[]): NumberOptions => ({
   position: 'abajo-centro',
   margin: 28,
   first: 1,
-  pages: pagesOf(file),
+  pages: allPages(file?.pageCount ?? 0),
   cover: false,
   facing: false,
   text: '{n}',
@@ -42,7 +41,7 @@ export const numerosDePagina: ToolDef<NumberOptions> = {
   actionLabel: 'Numerar y descargar',
   defaults,
   // Con otro archivo se conserva el estilo, pero no al empezar de cero.
-  adapt: (options, files) => (files.length > 0 ? { ...options, pages: pagesOf(files[0]), pagesError: undefined } : defaults([])),
+  adapt: (options, files) => (files.length > 0 ? { ...options, pages: allPages(files[0]!.pageCount!), pagesError: undefined } : defaults([])),
   validate,
   loadRun: async () => (await import('./run')).run,
   loadOptions: async () => (await import('./Options')).Options,

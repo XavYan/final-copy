@@ -9,8 +9,11 @@ const extensions: Record<string, string> = {
   'image/png': '.png',
 }
 
-const toIncoming = (files: Iterable<File>): Incoming[] =>
+export const toIncoming = (files: Iterable<File>): Incoming[] =>
   [...files].map((file) => ({ name: file.name, read: async () => new Uint8Array(await file.arrayBuffer()) }))
+
+/** Lo que se le dice al selector de archivos. Con la extensión además del tipo, porque no todos entienden los dos. */
+export const acceptList = (mimes: string[]) => mimes.map((mime) => `${mime},${extensions[mime]}`).join(',')
 
 const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false
 
@@ -78,7 +81,7 @@ export function FileDrop({ accept, multiple, loaded, disabled, inputRef, onFiles
         type="file"
         hidden
         multiple={multiple}
-        accept={accept.map((mime) => `${mime},${extensions[mime]}`).join(',')}
+        accept={acceptList(accept)}
         onChange={(event) => {
           const input = event.currentTarget
           onFiles(toIncoming(input.files ?? []))

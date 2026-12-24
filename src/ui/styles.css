@@ -685,6 +685,11 @@ h2:focus {
   height: 100%;
 }
 
+/* Sobre papel blanco se ve igual que estando debajo. */
+.under {
+  mix-blend-mode: multiply;
+}
+
 .with-buttons li {
   display: grid;
   align-content: start;

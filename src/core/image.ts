@@ -158,3 +158,20 @@ export function withBitmap<T>(
   queue = result.catch(() => {})
   return result
 }
+
+/** Dibuja una imagen derecha en un lienzo que mide como mucho `side` por su lado mayor. */
+export function drawUpright(file: InputFile, canvas: HTMLCanvasElement, side: number, signal?: AbortSignal): Promise<void> {
+  const [width, height] = file.imageSize!
+  const scale = Math.min(1, side / Math.max(width, height))
+  const paint = (bitmap: ImageBitmap, orientation: number) => {
+    canvas.width = Math.max(1, Math.round(width * scale))
+    canvas.height = Math.max(1, Math.round(height * scale))
+    const context = canvas.getContext('2d')!
+    context.imageSmoothingQuality = 'high'
+    const [a, b, c, d, e, f] = upright(orientation, { x: 0, y: 0, width: canvas.width, height: canvas.height })
+    // En el lienzo el eje vertical va hacia abajo, al revés que en los PDF.
+    context.setTransform(a, -b, -c, d, e + c, canvas.height - f - d)
+    context.drawImage(bitmap, 0, 0, 1, 1)
+  }
+  return withBitmap(file, paint, signal)
+}

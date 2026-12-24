@@ -77,6 +77,13 @@ export const toolInfos = [
     keywords: ['numerar', 'numeración', 'paginar', 'folio', 'pie', 'cabecera'],
   },
   {
+    id: 'marca-de-agua',
+    name: 'Marca de agua',
+    group: 'Editar',
+    icon: `${sheet}M12 10c2 2.500 3 3.800 3 5.200a3 3 0 0 1-6 0c0-1.400 1-2.700 3-5.200z`,
+    keywords: ['sello', 'borrador', 'copia', 'logotipo', 'logo', 'confidencial', 'imagen', 'fondo'],
+  },
+  {
     id: 'desbloquear-pdf',
     name: 'Desbloquear PDF',
     group: 'Seguridad',
