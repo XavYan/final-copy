@@ -84,6 +84,13 @@ export const toolInfos = [
     keywords: ['sello', 'borrador', 'copia', 'logotipo', 'logo', 'confidencial', 'imagen', 'fondo'],
   },
   {
+    id: 'recortar-pdf',
+    name: 'Recortar PDF',
+    group: 'Editar',
+    icon: 'M7 3v14h14M3 7h14v14',
+    keywords: ['márgenes', 'cortar', 'encuadrar', 'recorte', 'bordes', 'tamaño'],
+  },
+  {
     id: 'desbloquear-pdf',
     name: 'Desbloquear PDF',
     group: 'Seguridad',

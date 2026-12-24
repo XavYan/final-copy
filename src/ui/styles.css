@@ -691,6 +691,132 @@ h2:focus {
   font-variant-ligatures: none;
 }
 
+/* Alrededor queda sitio para los tiradores y para bajar por la pantalla con el dedo. */
+.crop {
+  max-width: 1000px;
+}
+
+.crop > p {
+  text-align: center;
+}
+
+.crop-page {
+  position: relative;
+  margin: 32px auto;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.crop-page canvas {
+  width: 100%;
+  height: 100%;
+  background: #fff;
+}
+
+.crop-shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.crop-shade span {
+  position: absolute;
+  box-shadow: 0 0 0 9999px rgb(23 33 43 / 55%);
+}
+
+.crop-page button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+}
+
+.crop-page .crop-kept {
+  border: 2px solid var(--petrol);
+  cursor: move;
+}
+
+.crop-page .crop-kept[data-whole] {
+  cursor: crosshair;
+}
+
+/* Hacia fuera del área, para que dentro quede sitio para moverla. */
+.crop-page .corner {
+  --x: 32px;
+  --y: 32px;
+
+  width: 44px;
+  height: 44px;
+  margin: calc(-1 * var(--y)) 0 0 calc(-1 * var(--x));
+}
+
+.crop-page .corner.right {
+  --x: 12px;
+}
+
+.crop-page .corner.bottom {
+  --y: 12px;
+}
+
+.corner::before {
+  position: absolute;
+  top: calc(var(--y) - 9px);
+  left: calc(var(--x) - 9px);
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--petrol);
+  content: '';
+}
+
+.margins {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.margins legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.margins .field {
+  font-weight: 400;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pager [aria-disabled='true'] {
+  color: var(--field);
+  cursor: default;
+}
+
+.pager input {
+  width: 72px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--field);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+}
+
 /* Sobre papel blanco se ve igual que estando debajo. */
 .under {
   mix-blend-mode: multiply;

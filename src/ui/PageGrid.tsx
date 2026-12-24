@@ -220,7 +220,7 @@ export function TurnGrid({ fileName, items, onTurn }: TurnProps) {
 type Docs = (file: InputFile) => Promise<RenderDoc>
 
 /** Abre cada archivo una sola vez y lo cierra cuando deja de usarse. */
-function useRenderDocs(files: InputFile[]): Docs {
+export function useRenderDocs(files: InputFile[]): Docs {
   const open = useRef(new Map<string, Promise<RenderDoc>>())
   const close = (id: string) => {
     open.current.get(id)?.then((doc) => doc.close(), () => {})

@@ -39,6 +39,10 @@ const prepare: Record<ToolId, (page: Page) => Promise<void>> = {
   'pdf-a-jpg': onePdf,
   'numeros-de-pagina': onePdf,
   'marca-de-agua': onePdf,
+  'recortar-pdf': async (page) => {
+    await onePdf(page)
+    await page.getByRole('textbox', { name: 'Arriba' }).fill('10')
+  },
   'desbloquear-pdf': async (page) =>
     choose(page, upload('informe.pdf', await makePdf({ pages: 2, ownerPassword: 'jefe' }))),
   'proteger-pdf': async (page) => {

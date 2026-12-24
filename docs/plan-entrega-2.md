@@ -404,7 +404,7 @@ export function CropArea(props: { file: InputFile; page: number; cut: CropOption
 
 Resultado: `{archivo}_recortado.pdf`. Botón: «Recortar y descargar». Con «todas» y páginas de distinto tamaño, se quita la misma proporción en cada una.
 
-- [ ] Escribir las pruebas:
+- [x] Escribir las pruebas:
 
 ```ts
 for (const rotate of [0, 90, 180, 270]) expect(await textoVisibleTrasRecortar(rotate, mitadDeArriba)).toBe('Página 1') // siempre el lado que se ve
@@ -415,10 +415,10 @@ expect(result.warnings).toContain('Lo recortado deja de verse, pero sigue dentro
 expect(validate(sinCortes, files)).toBe('Marca la parte de la página que quieres conservar.')
 ```
 
-- [ ] Programar `run` con `frameOf` y `setCropBox`.
-- [ ] Escribir `e2e/recortar.spec.ts`: dibujar el área con ratón y con el dedo, moverla, cambiarla desde una esquina con las flechas, escribir los márgenes en milímetros, pasar de página y «Restablecer».
-- [ ] Programar `CropArea`: tiradores de 44 px en las esquinas, flechas que mueven un 1 % y cuatro cajas en milímetros como alternativa a arrastrar. El área no puede medir menos del 5 % por lado. En el móvil queda un margen libre junto a la página para poder desplazarse.
-- [ ] Mostrar siempre en los ajustes: «Recortar oculta lo de fuera, no lo borra. No sirve para tapar datos privados.» Pasar las pruebas y guardar.
+- [x] Programar `run` con `frameOf` y `setCropBox`.
+- [x] Escribir `e2e/recortar.spec.ts`: dibujar el área con ratón y con el dedo, moverla, cambiarla desde una esquina con las flechas, escribir los márgenes en milímetros, pasar de página y «Restablecer».
+- [x] Programar `CropArea`: tiradores de 44 px en las esquinas, flechas que mueven un 1 % y cuatro cajas en milímetros como alternativa a arrastrar. El área no puede medir menos del 5 % por lado. En el móvil queda un margen libre junto a la página para poder desplazarse.
+- [x] Mostrar siempre en los ajustes: «Recortar oculta lo de fuera, no lo borra. No sirve para tapar datos privados.» Pasar las pruebas y guardar.
 
 ## Tarea 9: revisión final y publicación
 
