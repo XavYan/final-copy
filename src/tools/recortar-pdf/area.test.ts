@@ -32,6 +32,14 @@ test('cada esquina cambia sus dos lados y deja al menos un 5 %', () => {
   near(resized(cut, ['bottom', 'right'], 9, 9), { ...cut, right: 0, bottom: 0 })
 })
 
+test('un área mínima pegada al borde se puede seguir cambiando', () => {
+  const small = moved(drawn([0.1, 0.1], [0.1, 0.1]), 9, 9)
+  for (const corner of [['top', 'left'], ['bottom', 'right']] as const) {
+    expect(isValidCut(resized(small, corner, 0.01, 0))).toBe(true)
+    expect(isValidCut(resized(small, corner, -0.01, 0))).toBe(true)
+  }
+})
+
 test('sabe si lo que se quita tiene sentido', () => {
   expect(isValidCut(cut)).toBe(true)
   expect(isValidCut({ ...noCut, left: 0.15, right: 0.8 })).toBe(true)

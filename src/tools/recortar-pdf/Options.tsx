@@ -69,7 +69,7 @@ export function Options({ files, value, onChange, onPick }: OptionsProps<CropOpt
         </fieldset>
         <p role="status">{isValid ? `Quedan ${kept(cut)}.` : problemOf(cut)}</p>
         <p>Recortar oculta lo de fuera, no lo borra. No sirve para tapar datos privados.</p>
-        <ResetButton onReset={() => onChange({ ...recortarPdf.defaults(files), page })} />
+        <ResetButton said="Recorte restablecido" onReset={() => onChange({ ...recortarPdf.defaults(files), page })} />
       </section>
     </>
   )
@@ -83,7 +83,7 @@ const problemOf = (cut: Cut) =>
 /** Milímetros, con un decimal o los que se escriban. NaN mientras lo escrito no vale. */
 function MarginField({ label, value, onChange }: { label: string; value: number; onChange(value: number): void }) {
   const [typed, setTyped] = useState('')
-  const read = (text: string) => (/^\s*\d+([.,]\d*)?\s*$/.test(text) ? Number(text.replace(',', '.')) : Number.NaN)
+  const read = (text: string) => (/^\s*(\d+[.,]?\d*|[.,]\d+)\s*$/.test(text) ? Number(text.replace(',', '.')) : Number.NaN)
   const isTyped = Number.isNaN(value) || Math.abs(read(typed) - value) < 1e-6
   return (
     <TextField

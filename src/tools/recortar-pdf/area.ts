@@ -43,7 +43,7 @@ export function moved(cut: Cut, x: number, y: number): Cut {
 
 /** El área con una esquina en otro sitio. */
 export function resized(cut: Cut, [vertical, horizontal]: Corner, x: number, y: number): Cut {
-  const grow = (part: number, opposite: number, by: number) => between(part + by, 0, 1 - smallest - opposite)
+  const grow = (part: number, opposite: number, by: number) => between(part + by, 0, Math.max(0, 1 - smallest - opposite))
   return {
     ...cut,
     ...(horizontal === 'left' ? { left: grow(cut.left, cut.right, x) } : { right: grow(cut.right, cut.left, -x) }),
