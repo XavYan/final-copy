@@ -559,7 +559,10 @@ async function rewrite({ context }: PDFDocument): Promise<PDFDocument> {
   }
   const bytes = await PDFWriter.forContext(context, Infinity).serializeToBuffer()
   try {
-    return await openPdf({ id: '', name: '', mime: 'application/pdf', bytes })
+    const doc = await openPdf({ id: '', name: '', mime: 'application/pdf', bytes })
+    // Se acuerda de si estaba cifrado, para avisar de que ya no lo está.
+    doc.context.isDecrypted = context.isDecrypted
+    return doc
   } catch (error) {
     if (error instanceof AppError && error.code === 'memoria') throw error
     throw new AppError('irreparable', { cause: error })

@@ -104,6 +104,12 @@ test('abre con su contraseña uno protegido y dañado', async () => {
   await expect(repairPdf(file(locked))).rejects.toMatchObject({ code: 'contrasena' })
 })
 
+test('avisa de que uno dañado pierde sus restricciones de uso', async () => {
+  const limited = await makePdf({ pages: 2, ownerPassword: 'jefe' })
+  const { warnings } = await start(file(mendable['startxref equivocado']!(limited), 'a.pdf'))
+  expect(warnings).toEqual(['a.pdf estaba dañado y se ha reparado. Comprueba que está todo.', 'a.pdf tenía restricciones de uso y el resultado no las tiene.'])
+})
+
 test.each([0.5, 0.8, 0.95])('de uno cifrado y cortado no entrega páginas en blanco: %d', async (part) => {
   const locked = await makePdf({ pages: 6, userPassword: 'abc' })
   await expect(repairPdf(file(cut(locked, part)))).rejects.toMatchObject({ code: 'irreparable' })
