@@ -97,13 +97,12 @@ Cada herramienta es un módulo independiente con la misma forma: datos para el c
 
 ### Librerías
 
-Todas permiten su uso gratuito sin obligar a publicar el código. Las versiones se consultaron en npm el 22 de diciembre de 2026.
+Todas permiten su uso gratuito sin obligar a publicar el código. Las versiones se consultaron en npm el 22 de diciembre de 2026. qpdf-wasm, prevista al principio, se descartó el 23 de diciembre: no reparaba los PDF dañados de muestra.
 
 | Librería | Para qué | Licencia |
 | --- | --- | --- |
-| [@cantoo/pdf-lib](https://registry.npmjs.org/@cantoo%2fpdf-lib) 2.11.1 | Crear y modificar PDF; es una versión mantenida de pdf-lib, cuya última publicación es de 2021 | MIT |
+| [@cantoo/pdf-lib](https://registry.npmjs.org/@cantoo%2fpdf-lib) 2.11.1 | Crear, modificar, proteger, desbloquear y reparar PDF; es una versión mantenida de pdf-lib, cuya última publicación es de 2021 | MIT |
 | [pdfjs-dist](https://registry.npmjs.org/pdfjs-dist) 6.5.438 | Mostrar páginas y leer su texto | Apache 2.0 |
-| [qpdf-wasm](https://registry.npmjs.org/@neslinesli93%2fqpdf-wasm) 0.3.1 | Proteger, desbloquear y reparar | ISC |
 | [tesseract.js](https://registry.npmjs.org/tesseract.js) 7.0.0 | OCR | Apache 2.0 |
 | [client-zip](https://registry.npmjs.org/client-zip) 2.6.0 | Descargar varios archivos en un ZIP | MIT |
 | [diff](https://registry.npmjs.org/diff) 9.0.0 | Comparar textos | BSD de 3 cláusulas |

@@ -1,3 +1,4 @@
+import { PDFDocument } from '@cantoo/pdf-lib'
 import type { Page } from '@playwright/test'
 import { makeImage } from '../tests/fixtures/image'
 import { makePdf } from '../tests/fixtures/make'
@@ -27,8 +28,31 @@ const prepare: Record<ToolId, (page: Page) => Promise<void>> = {
     await onePdf(page)
     await page.getByRole('button', { name: /derecha/ }).first().click()
   },
+  'comprimir-pdf': async (page) => {
+    // Con una foto, para que use todo lo que necesita del navegador.
+    const doc = await PDFDocument.create()
+    doc.addPage([200, 100]).drawImage(await doc.embedJpg(makeImage('jpeg', 1600, 800)), { width: 200, height: 100 })
+    await choose(page, upload('foto.pdf', await doc.save()))
+  },
+  'reparar-pdf': onePdf,
   'jpg-a-pdf': (page) => choose(page, upload('foto.jpg', makeImage('jpeg'), 'image/jpeg')),
   'pdf-a-jpg': onePdf,
+  'numeros-de-pagina': onePdf,
+  'marca-de-agua': onePdf,
+  'recortar-pdf': async (page) => {
+    await onePdf(page)
+    await page.getByRole('textbox', { name: 'Arriba' }).fill('10')
+  },
+  'desbloquear-pdf': async (page) =>
+    choose(page, upload('informe.pdf', await makePdf({ pages: 2, ownerPassword: 'jefe' }))),
+  'proteger-pdf': async (page) => {
+    await onePdf(page)
+    // Con todo a la vista, para comprobar también que cabe.
+    await page.getByLabel('No permitir imprimir').check()
+    for (const label of ['Contraseña de permisos', 'Repite la contraseña de permisos']) {
+      await page.getByLabel(label, { exact: true }).fill('jefe')
+    }
+  },
 }
 
 export const tools = Object.entries(prepare).map(([id, ready]) => ({ id, ready }))

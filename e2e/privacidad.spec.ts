@@ -16,10 +16,12 @@ test('usar las herramientas no envía nada fuera ni deja nada guardado', async (
 
   await page.goto('./')
   for (const { id, ready } of tools) {
-    await page.goto(`./#/${id}`)
-    await ready(page)
-    await runAndDownload(page, page.locator('.primary'))
-    await expect(page.getByRole('heading', { name: /listos?$/ })).toBeVisible()
+    await test.step(id, async () => {
+      await page.goto(`./#/${id}`)
+      await ready(page)
+      await runAndDownload(page, page.locator('.primary'))
+      await expect(page.getByRole('heading', { name: /listos?$/ })).toBeVisible()
+    })
   }
 
   expect(outside).toEqual([])

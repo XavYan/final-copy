@@ -35,6 +35,20 @@ export const toolInfos = [
     keywords: ['mover', 'reorganizar', 'cambiar', 'hojas'],
   },
   {
+    id: 'comprimir-pdf',
+    name: 'Comprimir PDF',
+    group: 'Optimizar',
+    icon: 'M4 9h5V4M9 9L4 4M20 9h-5V4M15 9l5-5M4 15h5v5M9 15l-5 5M20 15h-5v5M15 15l5 5',
+    keywords: ['reducir', 'tamaño', 'peso', 'pequeño', 'ligero', 'optimizar', 'correo'],
+  },
+  {
+    id: 'reparar-pdf',
+    name: 'Reparar PDF',
+    group: 'Optimizar',
+    icon: `${sheet}M13 9l-3 4h4l-3 4`,
+    keywords: ['dañado', 'roto', 'recuperar', 'arreglar', 'estropeado', 'corrupto', 'no se abre'],
+  },
+  {
     id: 'jpg-a-pdf',
     name: 'JPG a PDF',
     group: 'Convertir',
@@ -54,6 +68,41 @@ export const toolInfos = [
     group: 'Editar',
     icon: 'M19 12a7 7 0 1 1-2-5M17 3v4h-4',
     keywords: ['girar', 'voltear', 'orientación', 'horizontal', 'vertical'],
+  },
+  {
+    id: 'numeros-de-pagina',
+    name: 'Números de página',
+    group: 'Editar',
+    icon: `${sheet}M10.500 13.500l2-1.500v6`,
+    keywords: ['numerar', 'numeración', 'paginar', 'folio', 'pie', 'cabecera'],
+  },
+  {
+    id: 'marca-de-agua',
+    name: 'Marca de agua',
+    group: 'Editar',
+    icon: `${sheet}M12 10c2 2.500 3 3.800 3 5.200a3 3 0 0 1-6 0c0-1.400 1-2.700 3-5.200z`,
+    keywords: ['sello', 'borrador', 'copia', 'logotipo', 'logo', 'confidencial', 'imagen', 'fondo'],
+  },
+  {
+    id: 'recortar-pdf',
+    name: 'Recortar PDF',
+    group: 'Editar',
+    icon: 'M7 3v14h14M3 7h14v14',
+    keywords: ['márgenes', 'cortar', 'encuadrar', 'recorte', 'bordes', 'tamaño'],
+  },
+  {
+    id: 'desbloquear-pdf',
+    name: 'Desbloquear PDF',
+    group: 'Seguridad',
+    icon: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.500-2M12 15v2',
+    keywords: ['contraseña', 'clave', 'quitar', 'restricciones', 'permisos', 'abrir'],
+  },
+  {
+    id: 'proteger-pdf',
+    name: 'Proteger PDF',
+    group: 'Seguridad',
+    icon: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
+    keywords: ['contraseña', 'clave', 'cifrar', 'bloquear', 'restricciones', 'permisos', 'imprimir', 'copiar'],
   },
 ] as const satisfies ToolInfo[]
 

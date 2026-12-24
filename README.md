@@ -15,6 +15,23 @@ Dirección: https://xavyan.github.io/final-copy/
 | JPG a PDF | Imágenes JPG o PNG, con tamaño, orientación y margen |
 | PDF a JPG | Cada página como imagen, o solo las imágenes que contiene |
 | Rotar PDF | Todas las páginas, solo las verticales u horizontales, o una a una |
+| Números de página | Posición, primer número, texto propio, portada y doble cara |
+| Marca de agua | Texto o imagen, en un sitio o en mosaico, con transparencia y giro |
+| Recortar PDF | Dibujar el área o escribir los márgenes, para una página o para todas |
+| Comprimir PDF | Tres niveles que reducen las imágenes y mantienen el texto |
+| Reparar PDF | Recuperar las páginas de un PDF dañado |
+| Proteger PDF | Contraseña de apertura, y restricciones de impresión, copia y edición |
+| Desbloquear PDF | Quitar la contraseña y las restricciones |
+
+Conviene saber:
+
+- **Desbloquear** pide la contraseña de apertura, si la hay. No la adivina.
+- **Proteger** cifra con AES de 256 bits. Las restricciones dependen de que el lector las respete, y sin contraseña de apertura cualquiera puede leer el archivo. Si se olvida la contraseña, no hay forma de recuperarla.
+- **Recortar** oculta lo de fuera, no lo borra. No sirve para tapar datos privados.
+- **Comprimir** solo reduce las imágenes y lo que sobra. Un PDF de texto apenas baja, y si no baja se conserva el original.
+- **Reparar** recupera lo que se pueda leer y avisa de lo que falta. No todos los archivos tienen arreglo.
+- **Números y Marca** usan Helvetica, Times o Courier, que solo tienen las letras de Europa occidental.
+- Cualquier cambio invalida las firmas digitales del PDF.
 
 El [diseño](docs/diseno.md) recoge las 22 herramientas previstas y los límites de cada una.
 

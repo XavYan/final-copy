@@ -1,5 +1,5 @@
 import { nameAmong } from '../../core/files'
-import { upright, withBitmap } from '../../core/image'
+import { drawUpright } from '../../core/image'
 import type { InputFile, OptionsProps } from '../../core/types'
 import { LazyCanvas } from '../../ui/LazyCanvas'
 import { Segments } from '../../ui/Segments'
@@ -73,25 +73,10 @@ function Sheet({ file, layout }: { file: InputFile; layout: Layout }) {
   const percent = (part: number, total: number) => `${(part / total) * 100}%`
   const longest = Math.max(width, height)
 
-  const draw = (canvas: HTMLCanvasElement, side: number, signal: AbortSignal) => {
-    const scale = Math.min(1, side / Math.max(imageWidth, imageHeight))
-    const paint = (bitmap: ImageBitmap, orientation: number) => {
-      canvas.width = Math.max(1, Math.round(imageWidth * scale))
-      canvas.height = Math.max(1, Math.round(imageHeight * scale))
-      const context = canvas.getContext('2d')!
-      context.imageSmoothingQuality = 'high'
-      const [a, b, c, d, e, f] = upright(orientation, { x: 0, y: 0, width: canvas.width, height: canvas.height })
-      // En el lienzo el eje vertical va hacia abajo, al revés que en los PDF.
-      context.setTransform(a, -b, -c, d, e + c, canvas.height - f - d)
-      context.drawImage(bitmap, 0, 0, 1, 1)
-    }
-    return withBitmap(file, paint, signal)
-  }
-
   return (
     <span class="sheet" style={{ width: percent(width, longest), height: percent(height, longest) }}>
       <LazyCanvas
-        draw={draw}
+        draw={(canvas, side, signal) => drawUpright(file, canvas, side, signal)}
         source={[file, layout.size, layout.orientation]}
         style={{ width: '100%', height: '100%' }}
         boxStyle={{

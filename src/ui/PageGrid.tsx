@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import { nameAmong } from '../core/files'
 import type { RenderDoc } from '../core/render'
@@ -90,6 +91,37 @@ export function PlanGrid({ file, groups }: PlanProps) {
           </li>
         )
       })}
+    </ul>
+  )
+}
+
+interface PreviewProps {
+  file: InputFile
+  /** Lo que se dibujará en la página, en SVG y con las medidas de lo que se ve. El origen está arriba a la izquierda. */
+  overlay(page: number, size: [number, number]): ComponentChildren
+  /** Lo añadido queda por debajo de lo que tiene la página. */
+  under?: boolean
+}
+
+/** Las páginas con lo que se les va a añadir. */
+export function PreviewGrid({ file, overlay, under }: PreviewProps) {
+  const docs = useRenderDocs([file])
+  return (
+    <ul class="pages preview">
+      {file.pageSizes!.map((size, i) => (
+        <li key={i}>
+          <span class="thumbnail">
+            <Thumbnail item={{ key: String(i), file, page: i + 1, rotate: 0 }} docs={docs} />
+            <svg class={`overlay ${under ? 'under' : ''}`} viewBox={`0 0 ${size[0]} ${size[1]}`}>
+              {/* Dentro de otro, para que no se vea lo que se sale de la página. */}
+              <svg width={size[0]} height={size[1]}>
+                {overlay(i + 1, size)}
+              </svg>
+            </svg>
+          </span>
+          <p class="page-number">{i + 1}</p>
+        </li>
+      ))}
     </ul>
   )
 }
@@ -188,7 +220,7 @@ export function TurnGrid({ fileName, items, onTurn }: TurnProps) {
 type Docs = (file: InputFile) => Promise<RenderDoc>
 
 /** Abre cada archivo una sola vez y lo cierra cuando deja de usarse. */
-function useRenderDocs(files: InputFile[]): Docs {
+export function useRenderDocs(files: InputFile[]): Docs {
   const open = useRef(new Map<string, Promise<RenderDoc>>())
   const close = (id: string) => {
     open.current.get(id)?.then((doc) => doc.close(), () => {})

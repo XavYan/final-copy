@@ -318,6 +318,104 @@ a.icon-button:hover {
   font-weight: 400;
 }
 
+.field select {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--field);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.field input[type='color'] {
+  padding: 6px;
+  cursor: pointer;
+}
+
+.positions {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.positions legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.positions div {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  width: max-content;
+  border: 1px solid var(--field);
+}
+
+.positions label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 48px;
+  cursor: pointer;
+}
+
+.positions label::before {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--field);
+  content: '';
+}
+
+.positions label:hover {
+  background: var(--desk);
+}
+
+.positions label:has(:checked) {
+  background: var(--petrol);
+}
+
+.positions label:has(:checked)::before {
+  background: #fff;
+}
+
+.positions label:has(:focus-visible) {
+  z-index: 1;
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.positions input {
+  position: absolute;
+  opacity: 0;
+}
+
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shortcuts .secondary {
+  padding-inline: 12px;
+  font-weight: 400;
+}
+
+.password {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.password [aria-pressed='true'] {
+  background: var(--petrol);
+  color: #fff;
+}
+
 .error,
 .messages p {
   padding: 10px 14px;
@@ -574,6 +672,154 @@ h2:focus {
 
 .mark-remove .page[aria-pressed='true'] canvas {
   opacity: 0.45;
+}
+
+.pages.preview {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Como se escribe en el PDF, sin juntar parejas de letras. */
+.overlay text {
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+
+/* Alrededor queda sitio para los tiradores y para bajar por la pantalla con el dedo. */
+.crop {
+  max-width: 1000px;
+}
+
+.crop > p {
+  text-align: center;
+}
+
+.crop-page {
+  position: relative;
+  margin: 32px auto;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.crop-page canvas {
+  width: 100%;
+  height: 100%;
+  background: #fff;
+}
+
+.crop-shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.crop-shade span {
+  position: absolute;
+  box-shadow: 0 0 0 9999px rgb(23 33 43 / 55%);
+}
+
+.crop-page button {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+}
+
+.crop-page .crop-kept {
+  border: 2px solid var(--petrol);
+  cursor: move;
+}
+
+.crop-page .crop-kept[data-whole] {
+  cursor: crosshair;
+}
+
+/* Hacia fuera del área, para que dentro quede sitio para moverla. */
+.crop-page .corner {
+  --x: 32px;
+  --y: 32px;
+
+  width: 44px;
+  height: 44px;
+  margin: calc(-1 * var(--y)) 0 0 calc(-1 * var(--x));
+}
+
+.crop-page .corner.right {
+  --x: 12px;
+}
+
+.crop-page .corner.bottom {
+  --y: 12px;
+}
+
+.corner::before {
+  position: absolute;
+  top: calc(var(--y) - 9px);
+  left: calc(var(--x) - 9px);
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--petrol);
+  content: '';
+}
+
+.margins {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.margins legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.margins .field {
+  font-weight: 400;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pager [aria-disabled='true'] {
+  color: var(--field);
+  cursor: default;
+}
+
+.pager input {
+  width: 72px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--field);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+}
+
+/* Sobre papel blanco se ve igual que estando debajo. */
+.under {
+  mix-blend-mode: multiply;
 }
 
 .with-buttons li {
@@ -846,6 +1092,7 @@ progress {
   padding: 0;
 }
 
+.notes,
 .warnings {
   display: grid;
   gap: 8px;

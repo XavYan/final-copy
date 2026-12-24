@@ -1,8 +1,8 @@
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { getDocument, Util } from 'pdfjs-dist/legacy/build/pdf.mjs'
 
 /** Lee el texto de cada página con PDF.js, una librería distinta de la que crea los PDF. */
-export async function textOf(bytes: Uint8Array): Promise<string[]> {
-  const task = getDocument({ data: bytes.slice(), verbosity: 0 })
+export async function textOf(bytes: Uint8Array, password = ''): Promise<string[]> {
+  const task = getDocument({ data: bytes.slice(), password, verbosity: 0 })
   const doc = await task.promise
   const texts: string[] = []
   for (let n = 1; n <= doc.numPages; n++) {
@@ -46,3 +46,30 @@ export function difference(a: ImageDataLike, b: ImageDataLike): number {
 }
 
 type ImageDataLike = Pick<ImageData, 'data' | 'width' | 'height'>
+
+/** Lo que permite hacer un PDF abierto con esta contraseña, o null si permite todo. */
+export async function permissionsOf(bytes: Uint8Array, password = ''): Promise<number[] | null> {
+  const task = getDocument({ data: bytes.slice(), password, verbosity: 0 })
+  const permissions = await (await task.promise).getPermissions()
+  await task.destroy()
+  return permissions && [...permissions]
+}
+
+/**
+ * Dónde empieza un texto en la página tal como se ve, desde abajo a la izquierda,
+ * con su tamaño y los grados que está girado.
+ */
+export async function placeOf(bytes: Uint8Array, pageNumber: number, text: string) {
+  const task = getDocument({ data: bytes.slice(), verbosity: 0 })
+  const page = await (await task.promise).getPage(pageNumber)
+  const viewport = page.getViewport({ scale: 1 })
+  const { items } = await page.getTextContent()
+  const places = items.flatMap((item) => {
+    if (!('str' in item) || item.str !== text) return []
+    const [a, b, c, d, e, f] = Util.transform(viewport.transform, item.transform) as number[]
+    const round = (value: number) => Math.round(value * 10) / 10 + 0
+    return [{ x: round(e!), y: round(viewport.height - f!), size: round(Math.hypot(c!, d!)), turn: round((Math.atan2(-b!, a!) * 180) / Math.PI) }]
+  })
+  await task.destroy()
+  return places
+}

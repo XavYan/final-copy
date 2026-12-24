@@ -24,6 +24,8 @@ export interface OutputFile {
 export interface ToolResult {
   files: OutputFile[]
   zipName?: string
+  /** Lo que se ha hecho con cada archivo, cuando hay algo que contar. */
+  notes?: string[]
   warnings: string[]
 }
 
@@ -59,6 +61,8 @@ export interface ToolDef<O = unknown> extends ToolInfo {
   minFiles: number
   maxFiles: number
   runsIn: 'worker' | 'page'
+  /** Si la carga acepta también los PDF dañados. Sin ella, es «estricto». */
+  intake?: 'estricto' | 'tolerante'
   actionLabel: string
   defaults(files: InputFile[]): O
   /** Adapta las opciones cuando cambian los archivos. Sin ella, vuelven a las iniciales. */

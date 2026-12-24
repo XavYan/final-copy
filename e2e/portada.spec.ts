@@ -7,7 +7,14 @@ test.beforeEach(async ({ page }) => {
 
 test('muestra las herramientas en sus grupos', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('¿Qué quieres hacer con tu PDF?')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Ordenar', 'Convertir', 'Editar'])
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Ordenar', 'Optimizar', 'Convertir', 'Editar', 'Seguridad'])
+  await expect(page.locator('.catalog').getByRole('link')).toHaveText([
+    ...['Unir PDF', 'Dividir PDF', 'Eliminar páginas', 'Ordenar páginas'],
+    ...['Comprimir PDF', 'Reparar PDF'],
+    ...['JPG a PDF', 'PDF a JPG'],
+    ...['Rotar PDF', 'Números de página', 'Marca de agua', 'Recortar PDF'],
+    ...['Desbloquear PDF', 'Proteger PDF'],
+  ])
   await expect(page.getByRole('link', { name: 'Unir PDF' })).toHaveAttribute('href', '#/unir-pdf')
 })
 

@@ -29,6 +29,13 @@ export function ResultPanel({ result, download, url, onRestart, onContinue }: Pr
         <strong>{download.name}</strong>
         <span>{formatSize(download.bytes.length)}</span>
       </p>
+      {result.notes && (
+        <ul class="notes">
+          {result.notes.map((note, i) => (
+            <li key={i}>{note}</li>
+          ))}
+        </ul>
+      )}
       {result.warnings.length > 0 && (
         <ul class="warnings">
           {result.warnings.map((warning, i) => (

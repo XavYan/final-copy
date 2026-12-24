@@ -6,8 +6,13 @@ import type { InputFile } from './types'
 export function lossWarnings(file: InputFile, doc: PDFDocument, name = file.name): string[] {
   const warnings: string[] = []
   if (file.password) warnings.push(`${name} tenía contraseña y el resultado no la tiene.`)
-  if (isSigned(doc)) warnings.push(`La firma digital de ${name} deja de ser válida.`)
-  return warnings
+  // Sin contraseña de apertura se abre sin pedir nada, y al guardarlo sale libre.
+  else if (doc.context.isDecrypted) warnings.push(`${name} tenía restricciones de uso y el resultado no las tiene.`)
+  return [...warnings, ...signatureWarnings(doc, name)]
+}
+
+export function signatureWarnings(doc: PDFDocument, name: string): string[] {
+  return isSigned(doc) ? [`La firma digital de ${name} deja de ser válida.`] : []
 }
 
 function isSigned(doc: PDFDocument): boolean {

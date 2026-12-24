@@ -1,6 +1,7 @@
 import { degrees } from '@cantoo/pdf-lib'
 import { baseName, nameAmong } from '../../core/files'
-import { openPdf, rotationOf, savePdf } from '../../core/pdf'
+import { rotationOf } from '../../core/frame'
+import { openPdf, savePdf } from '../../core/pdf'
 import type { OutputFile, Run } from '../../core/types'
 import { lossWarnings } from '../../core/warnings'
 import type { TurnOptions } from './index'

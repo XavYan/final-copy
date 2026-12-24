@@ -38,3 +38,5 @@ export function formatPages(pages: number[]): string {
   }
   return ranges.map(([first, last]) => (first === last ? `${first}` : `${first}-${last}`)).join(',')
 }
+
+export const allPages = (pageCount: number) => Array.from({ length: pageCount }, (_, i) => i + 1)
