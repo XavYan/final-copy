@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, type Locator, type Page } from '@playwright/test'
+import { toolInfos } from '../src/tools/info'
 
 export interface Upload {
   name: string
@@ -14,6 +15,9 @@ export const upload = (name: string, bytes: Uint8Array | string, mimeType = 'app
 })
 
 export async function choose(page: Page, ...files: Upload[]): Promise<void> {
+  // Al venir de otra herramienta, por un instante sigue la pantalla de antes, y los archivos se perderían con ella.
+  const tool = toolInfos.find(({ id }) => page.url().endsWith(`#/${id}`))
+  if (tool) await expect(page.getByRole('heading', { level: 1 })).toHaveText(tool.name)
   await page.locator('input[type=file]').setInputFiles(files)
 }
 
