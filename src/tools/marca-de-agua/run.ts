@@ -13,7 +13,7 @@ import { openPdf, savePdf } from '../../core/pdf'
 import { dropPdfaClaim } from '../../core/pdfa'
 import type { InputFile, Run } from '../../core/types'
 import { lossWarnings } from '../../core/warnings'
-import { colorOf, embedImage, embedLetter } from '../../core/write'
+import { colorOf, embedImage, embedLetter, widthOf } from '../../core/write'
 import { baseline, markSize, placeMarks, type WatermarkOptions } from './layout'
 
 export const run: Run<WatermarkOptions> = async ([file], options, ctx) => {
@@ -24,8 +24,9 @@ export const run: Run<WatermarkOptions> = async ([file], options, ctx) => {
   const mark = options.kind === 'texto' ? await textMark(doc, options) : await imageMark(doc, options.image!)
   const angle = (options.turn * Math.PI) / 180
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
-  for (const [i, number] of options.pages.entries()) {
-    const page = pages[number - 1]!
+  // Una misma página puede estar en dos sitios del PDF: se marca una sola vez.
+  const chosen = [...new Map(options.pages.map((number) => [pages[number - 1]!.node, pages[number - 1]!])).values()]
+  for (const [i, page] of chosen.entries()) {
     const { width, height } = frameOf(page)
     const size = markSize(options, width, mark.width)
     stamp(page, options.layer, (sheet) => {
@@ -38,7 +39,7 @@ export const run: Run<WatermarkOptions> = async ([file], options, ctx) => {
         sheet.pushOperators(popGraphicsState())
       }
     })
-    ctx.progress(i + 1, options.pages.length)
+    ctx.progress(i + 1, chosen.length)
   }
   return { files: [{ name: `${baseName(file!.name)}_marca.pdf`, mime: 'application/pdf', bytes: await savePdf(doc) }], warnings }
 }
@@ -54,7 +55,7 @@ async function textMark(doc: PDFPage['doc'], { text: written, letter, size, colo
   const text = written.normalize('NFC')
   const font = await embedLetter(doc, letter)
   const color = colorOf(hex)
-  const width = font.widthOfTextAtSize(text, size)
+  const width = widthOf(font, text, size)
   return {
     width,
     prepare(sheet) {

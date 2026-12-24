@@ -4,7 +4,7 @@ import { openPdf, savePdf } from '../../core/pdf'
 import { dropPdfaClaim } from '../../core/pdfa'
 import type { Run } from '../../core/types'
 import { lossWarnings } from '../../core/warnings'
-import { colorOf, embedLetter } from '../../core/write'
+import { colorOf, embedLetter, widthOf } from '../../core/write'
 import { type NumberOptions, numbersFor } from './layout'
 
 export const run: Run<NumberOptions> = async ([file], options, ctx) => {
@@ -17,7 +17,7 @@ export const run: Run<NumberOptions> = async ([file], options, ctx) => {
   const { size } = options
   const numbers = numbersFor(options, pages.map((page) => [frameOf(page).width, frameOf(page).height]))
   for (const [i, { page, text, x, y, anchor }] of numbers.entries()) {
-    const width = font.widthOfTextAtSize(text, size)
+    const width = widthOf(font, text, size)
     const start = x - (anchor === 'start' ? 0 : anchor === 'middle' ? width / 2 : width)
     stamp(pages[page - 1]!, 'encima', (target) => target.drawText(text, { x: start, y, size, font, color }))
     ctx.progress(i + 1, numbers.length)

@@ -685,6 +685,12 @@ h2:focus {
   height: 100%;
 }
 
+/* Como se escribe en el PDF, sin juntar parejas de letras. */
+.overlay text {
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+
 /* Sobre papel blanco se ve igual que estando debajo. */
 .under {
   mix-blend-mode: multiply;

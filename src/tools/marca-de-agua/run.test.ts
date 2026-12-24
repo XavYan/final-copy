@@ -47,6 +47,21 @@ test('el texto va girado, centrado y derecho aunque la página esté girada', as
   }
 })
 
+test('respeta el margen con parejas de letras como «AV»', async () => {
+  const { bytes } = await mark(await blank(), { text: 'AVATAR', size: 20, turn: 0, position: 'centro-derecha' })
+  const [place] = await placeOf(bytes, 1, 'AVATAR')
+  expect(place!.x).toBeCloseTo(300 - 28 - 80, 0)
+})
+
+test('una página que está en dos sitios lleva una sola marca', async () => {
+  const doc = await PDFDocument.create()
+  const page = doc.addPage([300, 400])
+  doc.catalog.Pages().set(PDFName.of('Kids'), doc.context.obj([page.ref, page.ref]))
+  doc.catalog.Pages().set(PDFName.of('Count'), doc.context.obj(2))
+  const { bytes } = await mark(await doc.save({ addDefaultPage: false }), { text: 'COPIA' }, [1, 2])
+  expect(await textOf(bytes)).toEqual(['COPIA', 'COPIA'])
+})
+
 test('la transparencia deja ver lo de debajo', async () => {
   const at = async (opacity: WatermarkOptions['opacity']) => {
     const { bytes } = await mark(await blank(), { text: 'I', letter: 'helvetica', size: 300, turn: 0, color: '#000000', opacity })

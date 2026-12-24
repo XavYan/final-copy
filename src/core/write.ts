@@ -12,6 +12,10 @@ const fonts: Record<Letter, StandardFonts> = {
 
 export const embedLetter = (doc: PDFDocument, letter: Letter): Promise<PDFFont> => doc.embedFont(fonts[letter])
 
+/** Lo que ocupa un texto al escribirlo. pdf-lib lo mide juntando parejas como «AV», pero no las junta al dibujar. */
+export const widthOf = (font: PDFFont, text: string, size: number): number =>
+  [...text].reduce((sum, char) => sum + font.widthOfTextAtSize(char, size), 0)
+
 /** De «#17212b», como lo da el selector del navegador, a un color de PDF. */
 export function colorOf(hex: string): RGB {
   const [red, green, blue] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255) as [number, number, number]

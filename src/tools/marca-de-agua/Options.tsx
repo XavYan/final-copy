@@ -149,6 +149,7 @@ function Preview({ file, value }: { file: InputFile; value: WatermarkOptions }) 
 function measure(text: string, { letter, size }: WatermarkOptions): number {
   const context = document.createElement('canvas').getContext('2d')!
   context.font = `${size}px ${previewFonts[letter]}`
+  context.fontKerning = 'none'
   return context.measureText(text).width
 }
 
