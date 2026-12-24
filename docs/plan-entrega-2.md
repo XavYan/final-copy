@@ -424,12 +424,12 @@ expect(validate(sinCortes, files)).toBe('Marca la parte de la página que quiere
 
 **Archivos:** `README.md`, `e2e/portada.spec.ts`, `e2e/cadena.spec.ts`.
 
-- [ ] `portada.spec.ts`: los grupos son Ordenar, Optimizar, Convertir, Editar y Seguridad, y hay 14 herramientas.
-- [ ] `cadena.spec.ts`: numerar, poner marca, comprimir y proteger el mismo PDF con «Seguir con otra herramienta». El resultado se abre con su contraseña y conserva el texto.
-- [ ] Comprobar que `e2e/tools.ts` incluye las 14 y que pasan privacidad, accesibilidad, 390 px y botón a la vista.
-- [ ] Actualizar el `README.md` con las siete herramientas y sus límites.
-- [ ] Pasar todas las pruebas en los cinco navegadores configurados.
-- [ ] Un auditor nuevo revisa el conjunto, además de las auditorías por tarea.
+- [x] `portada.spec.ts`: los grupos son Ordenar, Optimizar, Convertir, Editar y Seguridad, y hay 14 herramientas.
+- [x] `cadena.spec.ts`: numerar, poner marca, comprimir y proteger el mismo PDF con «Seguir con otra herramienta». El resultado se abre con su contraseña y conserva el texto.
+- [x] Comprobar que `e2e/tools.ts` incluye las 14 y que pasan privacidad, accesibilidad, 390 px y botón a la vista.
+- [x] Actualizar el `README.md` con las siete herramientas y sus límites.
+- [x] Pasar todas las pruebas en los cinco navegadores configurados.
+- [x] Un auditor nuevo revisa el conjunto, además de las auditorías por tarea.
 - [ ] Abrir el pull request hacia `main` y esperar el visto bueno de Himar. Fusionarlo publica la web.
 - [ ] Himar prueba en su ordenador y en su móvil: comprimir archivos reales con los tres niveles, y proteger y desbloquear en el iPhone o Android que use.
 
