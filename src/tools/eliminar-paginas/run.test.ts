@@ -21,6 +21,12 @@ test('abre los protegidos y avisa de que el resultado no tiene contraseña', asy
   expect(warnings).toEqual(['p.pdf tenía contraseña y el resultado no la tiene.'])
 })
 
+test('avisa de que se pierden las restricciones de uso', async () => {
+  const limitado = file(await makePdf({ pages: 2, ownerPassword: 'jefe' }), 'p.pdf')
+  const { warnings } = await run([limitado], { pages: [1] }, ctx)
+  expect(warnings).toEqual(['p.pdf tenía restricciones de uso y el resultado no las tiene.'])
+})
+
 test('explica por qué no se puede ejecutar', () => {
   const { validate } = eliminarPaginas
   expect(validate({ pages: [1, 2, 3] }, [informe])).toBe('Deja al menos una página.')

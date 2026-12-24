@@ -6,6 +6,8 @@ import type { InputFile } from './types'
 export function lossWarnings(file: InputFile, doc: PDFDocument, name = file.name): string[] {
   const warnings: string[] = []
   if (file.password) warnings.push(`${name} tenía contraseña y el resultado no la tiene.`)
+  // Sin contraseña de apertura se abre sin pedir nada, y al guardarlo sale libre.
+  else if (doc.context.isDecrypted) warnings.push(`${name} tenía restricciones de uso y el resultado no las tiene.`)
   return [...warnings, ...signatureWarnings(doc, name)]
 }
 
